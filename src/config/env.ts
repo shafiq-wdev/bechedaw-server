@@ -1,50 +1,173 @@
-import 'dotenv/config';
+import { config as loadDotenv } from 'dotenv';
 import { z } from 'zod';
 
-/** Treat empty env values (e.g. `KEY=` in .env) as "not provided". */
+loadDotenv({ quiet: true });
+
+/** Treat empty env values (e.g. `KEY=` in `.env`) as "not provided" for optional variables. */
 const emptyToUndefined = (value: unknown): unknown => (value === '' ? undefined : value);
 
-const optionalUrl = z.preprocess(emptyToUndefined, z.url().optional());
-const optionalString = z.preprocess(emptyToUndefined, z.string().min(1).optional());
-const optionalEmail = z.preprocess(emptyToUndefined, z.email().optional());
+const nonEmptyString = z.string().trim().min(1);
+
+function isHttpOrigin(value: string): boolean {
+  if (value === '*') {
+    return false;
+  }
+  try {
+    const url = new URL(value);
+    return (url.protocol === 'http:' || url.protocol === 'https:') && url.origin === value;
+  } catch {
+    return false;
+  }
+}
+
+const httpOrigin = z.string().trim().refine(isHttpOrigin, {
+  message: 'Must be an http(s) origin with no path, query, or trailing slash',
+});
+
+const optionalString = z.preprocess(emptyToUndefined, nonEmptyString.optional());
+const optionalBoolean = z.preprocess(
+  emptyToUndefined,
+  z
+    .enum(['true', 'false'])
+    .transform((value) => value === 'true')
+    .optional(),
+);
 const optionalPositiveInt = z.preprocess(
   emptyToUndefined,
   z.coerce.number().int().positive().optional(),
 );
 
-const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
-  API_BASE_URL: z.url().default('http://localhost:4000'),
-  MONGODB_URI: z.string().min(1),
-  MONGODB_DB_NAME: z.string().min(1).default('bechedaw'),
-  CLIENT_ORIGINS: z.string().min(1).default('http://localhost:3000'),
+const clientOrigins = z
+  .string()
+  .trim()
+  .min(1)
+  .transform((value) => value.split(',').map((origin) => origin.trim()))
+  .pipe(z.array(httpOrigin).min(1));
 
-  BETTER_AUTH_JWKS_URL: optionalUrl,
-  BETTER_AUTH_ISSUER: optionalString,
-  BETTER_AUTH_AUDIENCE: optionalString,
+const envSchema = z
+  .object({
+    NODE_ENV: z.preprocess(
+      emptyToUndefined,
+      z.enum(['development', 'test', 'production']).default('development'),
+    ),
+    PORT: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(65_535).default(4000)),
 
-  PAYMENT_PROVIDER: z.preprocess(emptyToUndefined, z.enum(['stripe', 'sslcommerz']).optional()),
-  AI_PROVIDER: optionalString,
-  GEMINI_API_KEY: optionalString,
-  GEMINI_MODEL: optionalString,
-  STORAGE_PROVIDER: optionalString,
+    API_BASE_URL: httpOrigin,
+    CLIENT_APP_URL: httpOrigin,
+    CLIENT_ORIGINS: clientOrigins,
 
-  ADMIN_SEED_EMAIL: optionalEmail,
-  ADMIN_SEED_PASSWORD: optionalString,
+    MONGODB_URI: z
+      .string()
+      .trim()
+      .regex(
+        /^mongodb(\+srv)?:\/\/\S+$/,
+        'Must be a MongoDB connection URI (mongodb:// or mongodb+srv://)',
+      ),
+    MONGODB_DB_NAME: nonEmptyString,
 
-  RATE_LIMIT_WINDOW_MS: optionalPositiveInt,
-  RATE_LIMIT_MAX: optionalPositiveInt,
-});
+    BETTER_AUTH_JWKS_URL: z.url(),
+    BETTER_AUTH_ISSUER: httpOrigin,
+    BETTER_AUTH_AUDIENCE: nonEmptyString,
 
-const parsed = envSchema.safeParse(process.env);
+    PAYMENT_PROVIDER: z.enum(['sslcommerz', 'stripe']),
+    SSLCZ_STORE_ID: optionalString,
+    SSLCZ_STORE_PASSWORD: optionalString,
+    SSLCZ_IS_SANDBOX: optionalBoolean,
+    STRIPE_SECRET_KEY: optionalString,
+    STRIPE_WEBHOOK_SECRET: optionalString,
 
-if (!parsed.success) {
-  const details = parsed.error.issues
-    .map((issue) => `${issue.path.join('.') || '(env)'}: ${issue.message}`)
-    .join('; ');
-  throw new Error(`Invalid environment configuration — ${details}`);
+    CLOUDINARY_CLOUD_NAME: optionalString,
+    CLOUDINARY_API_KEY: optionalString,
+    CLOUDINARY_API_SECRET: optionalString,
+
+    AI_PROVIDER: z.preprocess(emptyToUndefined, z.enum(['gemini']).optional()),
+    GEMINI_API_KEY: optionalString,
+    GEMINI_MODEL: optionalString,
+
+    RATE_LIMIT_WINDOW_MS: optionalPositiveInt,
+    RATE_LIMIT_MAX: optionalPositiveInt,
+  })
+  .superRefine((value, ctx) => {
+    if (value.NODE_ENV !== 'production') {
+      return;
+    }
+
+    const httpsFields = [
+      'API_BASE_URL',
+      'CLIENT_APP_URL',
+      'BETTER_AUTH_JWKS_URL',
+      'BETTER_AUTH_ISSUER',
+    ] as const;
+    for (const field of httpsFields) {
+      if (!value[field].startsWith('https://')) {
+        ctx.addIssue({ code: 'custom', path: [field], message: 'Must use https:// in production' });
+      }
+    }
+
+    value.CLIENT_ORIGINS.forEach((origin, index) => {
+      if (!origin.startsWith('https://')) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['CLIENT_ORIGINS', index],
+          message: 'Must use https:// origins in production',
+        });
+      }
+    });
+
+    const requiredInProduction: Array<readonly [string, string | undefined]> = [
+      ['CLOUDINARY_CLOUD_NAME', value.CLOUDINARY_CLOUD_NAME],
+      ['CLOUDINARY_API_KEY', value.CLOUDINARY_API_KEY],
+      ['CLOUDINARY_API_SECRET', value.CLOUDINARY_API_SECRET],
+      ['AI_PROVIDER', value.AI_PROVIDER],
+      ['GEMINI_API_KEY', value.GEMINI_API_KEY],
+      ['GEMINI_MODEL', value.GEMINI_MODEL],
+    ];
+
+    if (value.PAYMENT_PROVIDER === 'sslcommerz') {
+      requiredInProduction.push(
+        ['SSLCZ_STORE_ID', value.SSLCZ_STORE_ID],
+        ['SSLCZ_STORE_PASSWORD', value.SSLCZ_STORE_PASSWORD],
+      );
+      if (value.SSLCZ_IS_SANDBOX === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['SSLCZ_IS_SANDBOX'],
+          message: 'Required in production',
+        });
+      }
+    } else {
+      requiredInProduction.push(
+        ['STRIPE_SECRET_KEY', value.STRIPE_SECRET_KEY],
+        ['STRIPE_WEBHOOK_SECRET', value.STRIPE_WEBHOOK_SECRET],
+      );
+    }
+
+    for (const [name, configured] of requiredInProduction) {
+      if (configured === undefined) {
+        ctx.addIssue({ code: 'custom', path: [name], message: 'Required in production' });
+      }
+    }
+  });
+
+export type Env = z.infer<typeof envSchema>;
+
+function formatEnvError(error: z.ZodError): string {
+  const issues = error.issues.map(
+    (issue) => `  - ${issue.path.join('.') || '(env)'}: ${issue.message}`,
+  );
+  return `Invalid environment configuration:\n${issues.join('\n')}`;
 }
 
-export const env = parsed.data;
-export type Env = typeof env;
+/**
+ * Parse and validate environment variables.
+ * Error messages list variable names and validation problems only — never values.
+ */
+export function parseEnv(source: NodeJS.ProcessEnv = process.env): Env {
+  const parsed = envSchema.safeParse(source);
+  if (!parsed.success) {
+    throw new Error(formatEnvError(parsed.error));
+  }
+  return parsed.data;
+}
+
+export const env: Env = parseEnv();

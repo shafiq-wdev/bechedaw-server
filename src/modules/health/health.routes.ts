@@ -1,19 +1,20 @@
 import { Router } from 'express';
-import mongoose from 'mongoose';
+import { pingDatabase } from '../../config/database.js';
 
 export const healthRouter = Router();
 
-/** Liveness: the process is up. */
+/** Liveness: the process is up. Plain JSON (health probes are not envelope responses). */
 healthRouter.get('/', (_req, res) => {
-  res.json({ status: 'ok', uptime: process.uptime() });
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(200).json({ status: 'ok', uptime: process.uptime() });
 });
 
-/** Readiness: dependencies (MongoDB) are reachable. */
-healthRouter.get('/ready', (_req, res) => {
-  const db = mongoose.connection.readyState === 1 ? 'ok' : 'unavailable';
-  const ready = db === 'ok';
-  res.status(ready ? 200 : 503).json({
-    status: ready ? 'ready' : 'not_ready',
-    checks: { db },
+/** Readiness: MongoDB answers a ping. Returns 503 when the dependency is unavailable. */
+healthRouter.get('/ready', async (_req, res) => {
+  const dbReady = await pingDatabase();
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(dbReady ? 200 : 503).json({
+    status: dbReady ? 'ready' : 'not_ready',
+    checks: { db: dbReady ? 'ok' : 'unavailable' },
   });
 });

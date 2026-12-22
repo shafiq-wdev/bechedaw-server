@@ -1,50 +1,73 @@
 import cors from 'cors';
-import express from 'express';
+import express, { type Express } from 'express';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
+import { BODY_LIMIT, CORS_MAX_AGE_SECONDS, REQUEST_ID_HEADER } from './config/constants.js';
 import { env } from './config/env.js';
-import { logger } from './lib/logger.js';
+import { logger } from './shared/logger.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { notFound } from './middleware/not-found.js';
 import { assignRequestId, exposeRequestId, getRequestId } from './middleware/request-context.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { apiRouter } from './routes/index.js';
 
-const allowedOrigins = env.CLIENT_ORIGINS.split(',')
-  .map((origin) => origin.trim())
-  .filter((origin) => origin.length > 0);
-
-export function createApp(): express.Express {
+export function createApp(): Express {
   const app = express();
 
   app.disable('x-powered-by');
-  app.set('trust proxy', 1);
+  // Behind a single reverse proxy in production; direct connections in local development.
+  app.set('trust proxy', env.NODE_ENV === 'production' ? 1 : false);
 
-  app.use(helmet());
-  app.use(
-    cors({
-      origin: allowedOrigins,
-      methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Authorization', 'Content-Type', 'X-Request-Id'],
-      exposedHeaders: ['X-Request-Id'],
-      maxAge: 600,
-    }),
-  );
-  app.use(express.json({ limit: '1mb' }));
-
+  // 1. Request id + structured logging run before any body parsing so malformed bodies keep the same id.
   app.use(assignRequestId);
   app.use(
     pinoHttp({
       logger,
       genReqId: (req) => getRequestId(req),
       autoLogging: env.NODE_ENV !== 'test',
+      // Log only safe request/response metadata — never headers, cookies, query bodies or full payloads.
+      serializers: {
+        req(req: { id?: unknown; method?: string; url?: string; remoteAddress?: string }) {
+          return {
+            id: req.id,
+            method: req.method,
+            url: req.url,
+            remoteAddress: req.remoteAddress,
+          };
+        },
+        res(res: { statusCode?: number }) {
+          return { statusCode: res.statusCode };
+        },
+      },
     }),
   );
   app.use(exposeRequestId);
 
+  // 2. Security headers and strict CORS (Bearer auth, no cookies cross-origin).
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: env.CLIENT_ORIGINS,
+      methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Authorization', 'Content-Type', REQUEST_ID_HEADER],
+      exposedHeaders: [REQUEST_ID_HEADER],
+      credentials: false,
+      maxAge: CORS_MAX_AGE_SECONDS,
+      optionsSuccessStatus: 204,
+    }),
+  );
+
+  // 3. Payment provider callbacks that need raw/exact request bodies mount here (before global parsers) in Phase 5.
+
+  // 4. Global body parsers.
+  app.use(express.json({ limit: BODY_LIMIT }));
+  app.use(express.urlencoded({ extended: false, limit: BODY_LIMIT }));
+
+  // 5. Routes.
   app.use('/health', healthRouter);
   app.use('/api/v1', apiRouter);
 
+  // 6. Not-found → central error handler.
   app.use(notFound);
   app.use(errorHandler);
 

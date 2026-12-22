@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { successEnvelope } from '../shared/envelope.js';
 
 /**
  * Domain API router (`/api/v1`).
@@ -7,5 +8,5 @@ import { Router } from 'express';
 export const apiRouter = Router();
 
 apiRouter.get('/', (_req, res) => {
-  res.json({ data: { name: 'Bechedaw API', version: 'v1' } });
+  res.status(200).json(successEnvelope({ name: 'Bechedaw API', version: 'v1' }));
 });

@@ -1,36 +1,42 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
-import type { NextFunction, Request, Response } from 'express';
+import type { RequestHandler } from 'express';
+import { REQUEST_ID_HEADER, REQUEST_ID_MAX_LENGTH } from '../config/constants.js';
+
+const REQUEST_ID_PATTERN = new RegExp(`^[A-Za-z0-9._:-]{1,${REQUEST_ID_MAX_LENGTH}}$`);
 
 const requestIds = new WeakMap<IncomingMessage, string>();
 
-function readIncomingId(req: IncomingMessage): string {
+function resolveRequestId(req: IncomingMessage): string {
   const header = req.headers['x-request-id'];
-  const candidate = Array.isArray(header) ? header[0] : header;
-  return candidate && candidate.length > 0 && candidate.length <= 128 ? candidate : randomUUID();
+  if (typeof header === 'string' && REQUEST_ID_PATTERN.test(header)) {
+    return header;
+  }
+  return randomUUID();
 }
 
-/** Assign a request id before pino-http runs. */
-export function assignRequestId(req: Request, _res: Response, next: NextFunction): void {
-  requestIds.set(req, readIncomingId(req));
+/**
+ * Assign a request id before logging and body parsing run.
+ * A bounded, format-validated inbound `X-Request-Id` is reused; anything else is replaced with a UUID.
+ */
+export const assignRequestId: RequestHandler = (req, _res, next) => {
+  requestIds.set(req, resolveRequestId(req));
   next();
-}
+};
 
-/** Return the request id, generating one if the middleware chain was skipped (e.g. in tests). */
+/** Return the request id, generating one if the middleware chain was skipped (for example in tests). */
 export function getRequestId(req: IncomingMessage): string {
   const existing = requestIds.get(req);
-  if (existing) {
+  if (existing !== undefined) {
     return existing;
   }
-  const created = readIncomingId(req);
+  const created = resolveRequestId(req);
   requestIds.set(req, created);
   return created;
 }
 
-/** Expose the request id to response locals (for error envelopes) and the X-Request-Id header. */
-export function exposeRequestId(req: Request, res: Response, next: NextFunction): void {
-  const requestId = getRequestId(req);
-  res.locals.requestId = requestId;
-  res.setHeader('X-Request-Id', requestId);
+/** Expose the request id on the response header for clients and support correlation. */
+export const exposeRequestId: RequestHandler = (req, res, next) => {
+  res.setHeader(REQUEST_ID_HEADER, getRequestId(req));
   next();
-}
+};

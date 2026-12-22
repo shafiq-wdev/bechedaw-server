@@ -1,12 +1,7 @@
-import type { Request, Response } from 'express';
+import type { RequestHandler } from 'express';
+import { AppError } from '../shared/errors.js';
 
-export function notFound(req: Request, res: Response): void {
-  const requestId = typeof res.locals.requestId === 'string' ? res.locals.requestId : undefined;
-  res.status(404).json({
-    error: {
-      code: 'NOT_FOUND',
-      message: `Route ${req.method} ${req.path} not found`,
-      ...(requestId ? { requestId } : {}),
-    },
-  });
-}
+/** Forward unmatched routes to the central error handler so 404s use the canonical error envelope. */
+export const notFound: RequestHandler = (_req, _res, next) => {
+  next(new AppError(404, 'NOT_FOUND', 'Route not found'));
+};
