@@ -1,12 +1,31 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
+import { authenticate as defaultAuthenticate } from '../middleware/authenticate.js';
+import { createCategoryRouter } from '../modules/categories/category.routes.js';
+import { createListingRouter } from '../modules/listings/listing.routes.js';
+import { createOrderRouter } from '../modules/orders/order.routes.js';
+import { createReviewRouter } from '../modules/reviews/review.routes.js';
+import { createSellerRouter } from '../modules/sellers/seller.routes.js';
+import { createUserRouter } from '../modules/users/user.routes.js';
 import { successEnvelope } from '../shared/envelope.js';
 
 /**
  * Domain API router (`/api/v1`).
- * Domain modules are mounted here in later phases — see src/modules/README.md and docs/api/api-contract.md.
+ * User, seller, category, listing, order and review routers are mounted here; other domain modules follow in later phases.
  */
-export const apiRouter = Router();
+export function createApiRouter(authenticate: RequestHandler = defaultAuthenticate): Router {
+  const router = Router();
 
-apiRouter.get('/', (_req, res) => {
-  res.status(200).json(successEnvelope({ name: 'Bechedaw API', version: 'v1' }));
-});
+  router.get('/', (_req, res) => {
+    res.status(200).json(successEnvelope({ name: 'Bechedaw API', version: 'v1' }));
+  });
+  router.use(createUserRouter(authenticate));
+  router.use(createSellerRouter(authenticate));
+  router.use(createCategoryRouter(authenticate));
+  router.use(createListingRouter(authenticate));
+  router.use(createOrderRouter(authenticate));
+  router.use(createReviewRouter(authenticate));
+
+  return router;
+}
+
+export const apiRouter = createApiRouter();
