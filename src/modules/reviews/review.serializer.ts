@@ -52,10 +52,7 @@ function getSellerSummary(record: ReviewRecord, context: ReviewContext): ReviewS
   };
 }
 
-function getListingSummary(
-  record: ReviewRecord,
-  context: ReviewContext,
-): ReviewListingSummaryDto {
+function getListingSummary(record: ReviewRecord, context: ReviewContext): ReviewListingSummaryDto {
   const order = context.orders.get(record.orderId.toHexString());
   const listing = context.listings.get(record.listingId.toHexString());
   return {
@@ -104,10 +101,7 @@ export function serializeMyReview(record: ReviewRecord, context: ReviewContext):
   };
 }
 
-export function serializeAdminReview(
-  record: ReviewRecord,
-  context: ReviewContext,
-): AdminReviewDto {
+export function serializeAdminReview(record: ReviewRecord, context: ReviewContext): AdminReviewDto {
   const base = serializeReview(record, context);
   return {
     ...base,

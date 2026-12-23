@@ -123,20 +123,14 @@ export async function findReviewRecordsByListing(
   listingId: Types.ObjectId,
   query: ListEntityReviewsQueryInput,
 ): Promise<{ records: ReviewRecord[]; total: number }> {
-  return findPublicReviewPage(
-    { listingId, isRemoved: { $ne: true } },
-    query,
-  );
+  return findPublicReviewPage({ listingId, isRemoved: { $ne: true } }, query);
 }
 
 export async function findReviewRecordsBySeller(
   sellerId: Types.ObjectId,
   query: ListEntityReviewsQueryInput,
 ): Promise<{ records: ReviewRecord[]; total: number }> {
-  return findPublicReviewPage(
-    { sellerId, isRemoved: { $ne: true } },
-    query,
-  );
+  return findPublicReviewPage({ sellerId, isRemoved: { $ne: true } }, query);
 }
 
 async function findPublicReviewPage(
@@ -187,10 +181,7 @@ async function resolveAdminReviewSearchIds(trimmedQuery: string): Promise<{
       .select({ _id: 1 })
       .lean<{ _id: Types.ObjectId }[]>()
       .exec(),
-    Listing.find({ title: pattern })
-      .select({ _id: 1 })
-      .lean<{ _id: Types.ObjectId }[]>()
-      .exec(),
+    Listing.find({ title: pattern }).select({ _id: 1 }).lean<{ _id: Types.ObjectId }[]>().exec(),
   ]);
 
   let objectIdMatches: Types.ObjectId[] = [];
@@ -226,8 +217,7 @@ export async function findAdminReviewRecords(
   if (query.q !== undefined && query.q.trim().length > 0) {
     const trimmed = query.q.trim();
     const pattern = new RegExp(escapeRegex(trimmed), 'i');
-    const { userIds, listingIds, objectIdMatches } =
-      await resolveAdminReviewSearchIds(trimmed);
+    const { userIds, listingIds, objectIdMatches } = await resolveAdminReviewSearchIds(trimmed);
     const or: Record<string, unknown>[] = [{ comment: pattern }];
     if (userIds.length > 0) {
       or.push({ reviewerId: { $in: userIds } });
@@ -270,9 +260,7 @@ export async function summarizeReviewRatings(
   return { average: Math.round(row.average * 100) / 100, count: row.count };
 }
 
-export async function findReviewRecordById(
-  reviewId: Types.ObjectId,
-): Promise<ReviewRecord | null> {
+export async function findReviewRecordById(reviewId: Types.ObjectId): Promise<ReviewRecord | null> {
   return Review.findById(reviewId).lean<ReviewRecord | null>().exec();
 }
 
@@ -334,9 +322,7 @@ export async function findReviewOrdersByIds(
     .exec();
 }
 
-export async function loadReviewContext(
-  records: readonly ReviewRecord[],
-): Promise<ReviewContext> {
+export async function loadReviewContext(records: readonly ReviewRecord[]): Promise<ReviewContext> {
   const userIds = uniqueObjectIds(
     records.flatMap((record) => [record.reviewerId, record.sellerId]),
   );

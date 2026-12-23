@@ -1,8 +1,5 @@
 import type { Types } from 'mongoose';
-import type {
-  OrderPaymentStatus,
-  OrderStatus,
-} from '../../shared/domain-enums.js';
+import type { OrderPaymentStatus, OrderStatus } from '../../shared/domain-enums.js';
 import type { PaginationMeta } from '../users/user.types.js';
 
 /** Lean `reviews` document as stored in MongoDB. */
@@ -134,10 +131,7 @@ export interface ReviewPaginationMeta extends PaginationMeta {
   summary: ReviewRatingSummaryDto;
 }
 
-export interface ReviewListResult<
-  T,
-  M extends PaginationMeta = PaginationMeta,
-> {
+export interface ReviewListResult<T, M extends PaginationMeta = PaginationMeta> {
   data: T[];
   meta: M;
 }
