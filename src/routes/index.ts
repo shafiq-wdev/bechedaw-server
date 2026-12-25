@@ -6,6 +6,7 @@ import { createOrderRouter } from '../modules/orders/order.routes.js';
 import { createReviewRouter } from '../modules/reviews/review.routes.js';
 import { createSellerRouter } from '../modules/sellers/seller.routes.js';
 import { createUserRouter } from '../modules/users/user.routes.js';
+import paymentsRouter from '../modules/payments/payment.routes.js';
 import adminRouter from '../modules/admin/admin.routes.js';
 import { successEnvelope } from '../shared/envelope.js';
 
@@ -26,6 +27,7 @@ export function createApiRouter(authenticate: RequestHandler = defaultAuthentica
   router.use(createListingRouter(authenticate));
   router.use(createOrderRouter(authenticate));
   router.use(createReviewRouter(authenticate));
+  router.use('/payments', paymentsRouter);
   router.use('/admin', adminRouter);
 
   return router;
