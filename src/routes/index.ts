@@ -6,11 +6,13 @@ import { createOrderRouter } from '../modules/orders/order.routes.js';
 import { createReviewRouter } from '../modules/reviews/review.routes.js';
 import { createSellerRouter } from '../modules/sellers/seller.routes.js';
 import { createUserRouter } from '../modules/users/user.routes.js';
+import adminRouter from '../modules/admin/admin.routes.js';
 import { successEnvelope } from '../shared/envelope.js';
 
 /**
  * Domain API router (`/api/v1`).
- * User, seller, category, listing, order and review routers are mounted here; other domain modules follow in later phases.
+ * User, seller, category, listing, order and review routers are mounted here;
+ * admin module routes are also included.
  */
 export function createApiRouter(authenticate: RequestHandler = defaultAuthenticate): Router {
   const router = Router();
@@ -24,6 +26,7 @@ export function createApiRouter(authenticate: RequestHandler = defaultAuthentica
   router.use(createListingRouter(authenticate));
   router.use(createOrderRouter(authenticate));
   router.use(createReviewRouter(authenticate));
+  router.use('/admin', adminRouter);
 
   return router;
 }
