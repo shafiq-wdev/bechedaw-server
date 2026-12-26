@@ -6,16 +6,27 @@ import { createOrderRouter } from '../modules/orders/order.routes.js';
 import { createReviewRouter } from '../modules/reviews/review.routes.js';
 import { createSellerRouter } from '../modules/sellers/seller.routes.js';
 import { createUserRouter } from '../modules/users/user.routes.js';
+import {
+  createAssistantRouter,
+  type AssistantRouterOptions,
+} from '../modules/assistant/assistant.routes.js';
 import paymentsRouter from '../modules/payments/payment.routes.js';
 import adminRouter from '../modules/admin/admin.routes.js';
 import { successEnvelope } from '../shared/envelope.js';
+
+export interface ApiRouterOptions {
+  readonly assistant?: AssistantRouterOptions;
+}
 
 /**
  * Domain API router (`/api/v1`).
  * User, seller, category, listing, order and review routers are mounted here;
  * admin module routes are also included.
  */
-export function createApiRouter(authenticate: RequestHandler = defaultAuthenticate): Router {
+export function createApiRouter(
+  authenticate: RequestHandler = defaultAuthenticate,
+  options: ApiRouterOptions = {},
+): Router {
   const router = Router();
 
   router.get('/', (_req, res) => {
@@ -27,6 +38,7 @@ export function createApiRouter(authenticate: RequestHandler = defaultAuthentica
   router.use(createListingRouter(authenticate));
   router.use(createOrderRouter(authenticate));
   router.use(createReviewRouter(authenticate));
+  router.use(createAssistantRouter(options.assistant));
   router.use('/payments', paymentsRouter);
   router.use('/admin', adminRouter);
 

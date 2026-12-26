@@ -140,6 +140,28 @@ export async function findPublicListingRecords(
   return { records, total };
 }
 
+/**
+ * Re-validate candidate listing ids against the public catalogue filter
+ * (approved/active, not deleted, seller not banned). Used by the AI assistant
+ * before any listing card reaches the client.
+ */
+export async function findPublicListingRecordsByIds(
+  listingIds: readonly Types.ObjectId[],
+): Promise<ListingRecord[]> {
+  if (listingIds.length === 0) {
+    return [];
+  }
+  const filter = {
+    ...(await buildPublicListingFilter()),
+    _id: { $in: [...listingIds] },
+  };
+  return Listing.find(filter)
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(listingIds.length)
+    .lean<ListingRecord[]>()
+    .exec();
+}
+
 export async function findFeaturedListingRecords(limit: number): Promise<ListingRecord[]> {
   const filter = {
     ...(await buildPublicListingFilter()),
