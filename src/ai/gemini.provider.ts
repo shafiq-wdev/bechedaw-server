@@ -13,7 +13,10 @@ export interface GeminiProviderOptions {
 
 type GeminiPart =
   | { text: string }
-  | { functionCall: { name: string; args: Record<string, unknown> } }
+  | {
+      functionCall: { name: string; args: Record<string, unknown>; id?: string };
+      thoughtSignature?: string;
+    }
   | { functionResponse: { name: string; response: Record<string, unknown> } };
 
 function toGeminiContents(contents: readonly AiContent[]): Array<{
@@ -27,7 +30,12 @@ function toGeminiContents(contents: readonly AiContent[]): Array<{
         return { text: part.text };
       }
       if ('functionCall' in part) {
-        return { functionCall: part.functionCall };
+        return {
+          functionCall: part.functionCall,
+          ...(part.thoughtSignature !== undefined
+            ? { thoughtSignature: part.thoughtSignature }
+            : {}),
+        };
       }
       return { functionResponse: part.functionResponse };
     }),
@@ -69,22 +77,53 @@ export class GeminiProvider implements AIProvider {
       },
     });
 
-    const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
-    for (const call of response.functionCalls ?? []) {
-      if (typeof call.name === 'string' && call.name.length > 0) {
+    // Read candidate parts directly instead of `response.functionCalls` /
+    // `response.text`: the convenience getters discard the part-level
+    // `thoughtSignature` that Gemini 3+ requires when a function call is
+    // replayed in the next tool round.
+    const candidateParts = response.candidates?.[0]?.content?.parts;
+    if (candidateParts === undefined) {
+      const fallbackText = response.text;
+      return {
+        text: typeof fallbackText === 'string' && fallbackText.trim().length > 0 ? fallbackText.trim() : null,
+        functionCalls: [],
+      };
+    }
+
+    const calls: Array<{
+      name: string;
+      args: Record<string, unknown>;
+      id?: string;
+      thoughtSignature?: string;
+    }> = [];
+    const textParts: string[] = [];
+
+    for (const part of candidateParts) {
+      const functionCall = part.functionCall;
+      if (functionCall !== undefined && typeof functionCall.name === 'string' && functionCall.name.length > 0) {
         calls.push({
-          name: call.name,
+          name: functionCall.name,
           args:
-            typeof call.args === 'object' && call.args !== null
-              ? (call.args as Record<string, unknown>)
+            typeof functionCall.args === 'object' && functionCall.args !== null
+              ? (functionCall.args as Record<string, unknown>)
               : {},
+          ...(typeof functionCall.id === 'string' && functionCall.id.length > 0
+            ? { id: functionCall.id }
+            : {}),
+          ...(typeof part.thoughtSignature === 'string' && part.thoughtSignature.length > 0
+            ? { thoughtSignature: part.thoughtSignature }
+            : {}),
         });
+        continue;
+      }
+      if (part.thought !== true && typeof part.text === 'string') {
+        textParts.push(part.text);
       }
     }
 
-    const text = response.text;
+    const text = textParts.join('');
     return {
-      text: typeof text === 'string' && text.trim().length > 0 ? text.trim() : null,
+      text: text.trim().length > 0 ? text.trim() : null,
       functionCalls: calls,
     };
   }

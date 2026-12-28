@@ -22,7 +22,10 @@ describe('GeminiProvider (official @google/genai SDK adapter)', () => {
               role: 'model',
               parts: [
                 { text: 'Let me search the catalogue.' },
-                { functionCall: { name: 'searchListings', args: { q: 'iPhone', maxPrice: 30000 } } },
+                {
+                  functionCall: { name: 'searchListings', args: { q: 'iPhone', maxPrice: 30000 } },
+                  thoughtSignature: 'opaque-thought-signature',
+                },
               ],
             },
             finishReason: 'STOP',
@@ -39,7 +42,12 @@ describe('GeminiProvider (official @google/genai SDK adapter)', () => {
         { role: 'user', parts: [{ text: 'iPhone under 30,000 BDT' }] },
         {
           role: 'model',
-          parts: [{ functionCall: { name: 'searchListings', args: { q: 'iPhone' } } }],
+          parts: [
+            {
+              functionCall: { name: 'searchListings', args: { q: 'iPhone' } },
+              thoughtSignature: 'opaque-thought-signature',
+            },
+          ],
         },
         {
           role: 'user',
@@ -108,9 +116,24 @@ describe('GeminiProvider (official @google/genai SDK adapter)', () => {
     });
     expect(body.generationConfig).toMatchObject({ maxOutputTokens: 800, temperature: 0.3 });
 
+    expect(body.contents?.[1]).toMatchObject({
+      role: 'model',
+      parts: [
+        {
+          functionCall: { name: 'searchListings', args: { q: 'iPhone' } },
+          thoughtSignature: 'opaque-thought-signature',
+        },
+      ],
+    });
     expect(result).toEqual({
       text: 'Let me search the catalogue.',
-      functionCalls: [{ name: 'searchListings', args: { q: 'iPhone', maxPrice: 30000 } }],
+      functionCalls: [
+        {
+          name: 'searchListings',
+          args: { q: 'iPhone', maxPrice: 30000 },
+          thoughtSignature: 'opaque-thought-signature',
+        },
+      ],
     });
   });
 

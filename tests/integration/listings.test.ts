@@ -455,6 +455,42 @@ describe('public listing discovery and detail', () => {
     expect(res.body.data[0].seller.phone).toBeUndefined();
   });
 
+  it('spans multiple pages by default once more than 12 public listings exist', async () => {
+    const seller = await createUser({ role: 'seller' });
+    const category = await createCategory();
+
+    for (let index = 1; index <= 15; index += 1) {
+      await createListing(seller._id, category._id, {
+        title: `Seed catalogue listing ${String(index).padStart(2, '0')}`,
+        status: index % 2 === 0 ? 'active' : 'approved',
+        price: index * 1000,
+        views: index,
+      });
+    }
+
+    const firstPage = await request(app).get('/api/v1/listings');
+    expect(firstPage.status).toBe(200);
+    expect(firstPage.body.data).toHaveLength(12);
+    expect(firstPage.body.meta).toEqual({ page: 1, limit: 12, total: 15, totalPages: 2 });
+    const firstPageIds = new Set(
+      firstPage.body.data.map((item: { id: string; title: string }) => item.id),
+    );
+    expect(firstPage.body.data[0].title).toBe('Seed catalogue listing 15');
+
+    const secondPage = await request(app).get('/api/v1/listings?page=2');
+    expect(secondPage.status).toBe(200);
+    expect(secondPage.body.data).toHaveLength(3);
+    expect(secondPage.body.meta).toEqual({ page: 2, limit: 12, total: 15, totalPages: 2 });
+    for (const item of secondPage.body.data as { id: string }[]) {
+      expect(firstPageIds.has(item.id)).toBe(false);
+    }
+
+    const largerPage = await request(app).get('/api/v1/listings?limit=24');
+    expect(largerPage.status).toBe(200);
+    expect(largerPage.body.data).toHaveLength(15);
+    expect(largerPage.body.meta).toEqual({ page: 1, limit: 24, total: 15, totalPages: 1 });
+  });
+
   it('searches, filters, sorts and paginates public listings in MongoDB', async () => {
     const seller = await createUser({ role: 'seller' });
     const cameras = await createCategory('Cameras');

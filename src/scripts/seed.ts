@@ -349,6 +349,90 @@ const LISTINGS: ListingSeed[] = [
     views: 221,
     status: 'sold',
   },
+  {
+    slug: 'ps5-console',
+    title: 'PlayStation 5 Slim Disc Edition',
+    description:
+      'Lightly used PlayStation 5 Slim with disc drive, one DualSense controller and original packaging. Kept in a smoke-free home and always stored in a media cabinet.',
+    price: 62000,
+    category: 'electronics',
+    condition: 'like-new',
+    location: 'Dhaka',
+    seller: 'seller1',
+    isFeatured: false,
+    views: 305,
+    status: 'active',
+  },
+  {
+    slug: 'canon-dslr',
+    title: 'Canon EOS 200D DSLR Camera',
+    description:
+      'Professionally refurbished DSLR camera with 18-55mm kit lens, two batteries, charger and strap. Sensor cleaned, shutter tested and body in great shape.',
+    price: 38000,
+    category: 'electronics',
+    condition: 'refurbished',
+    location: 'Chattogram',
+    seller: 'seller1',
+    isFeatured: false,
+    views: 128,
+    status: 'active',
+  },
+  {
+    slug: 'coffee-table',
+    title: 'Oak Nesting Coffee Table Set',
+    description:
+      'Set of two solid oak nesting coffee tables with rounded edges and a natural matte finish. Small surface marks on the larger table, structurally solid.',
+    price: 6500,
+    category: 'home-living',
+    condition: 'used',
+    location: 'Sylhet',
+    seller: 'seller2',
+    isFeatured: false,
+    views: 47,
+    status: 'active',
+  },
+  {
+    slug: 'textbook-set',
+    title: 'University Calculus & Physics Textbook Set',
+    description:
+      'Bundle of three university textbooks covering calculus, mechanics and electromagnetism. Clean pages with light pencil annotations in two chapters.',
+    price: 2200,
+    category: 'books-hobbies',
+    condition: 'used',
+    location: 'Rajshahi',
+    seller: 'seller2',
+    isFeatured: false,
+    views: 63,
+    status: 'active',
+  },
+  {
+    slug: 'camping-tent',
+    title: '4-Person Waterproof Camping Tent',
+    description:
+      'Brand new four-person dome tent with waterproof rainfly, fiberglass poles and carrying bag. Easy to pitch for weekend trips and festivals.',
+    price: 7200,
+    category: 'sports-outdoors',
+    condition: 'new',
+    location: 'Chattogram',
+    seller: 'seller1',
+    isFeatured: false,
+    views: 94,
+    status: 'active',
+  },
+  {
+    slug: 'winter-coat',
+    title: 'Wool Blend Long Winter Coat',
+    description:
+      'Charcoal wool-blend overcoat in size M with notch lapels and deep pockets. Worn only a few times and freshly dry cleaned before listing.',
+    price: 4800,
+    category: 'fashion',
+    condition: 'like-new',
+    location: 'Dhaka',
+    seller: 'seller2',
+    isFeatured: false,
+    views: 119,
+    status: 'active',
+  },
 ];
 
 async function main(): Promise<void> {
@@ -580,7 +664,7 @@ async function main(): Promise<void> {
 
     console.log('Demo data ready:');
     console.log('  Categories:  5');
-    console.log('  Listings:    10 (9 active, 1 sold)');
+    console.log('  Listings:    16 (15 active, 1 sold — spans 2 pages at 12 per page)');
     console.log('  Order:       1 delivered + paid, 1 review, 1 payment');
     console.log('  Seller apps: 2 approved');
     console.log('  Demo logins (password: Demo1234):');

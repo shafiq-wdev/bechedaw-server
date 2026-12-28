@@ -14,7 +14,14 @@ export interface AiFunctionCallPart {
   readonly functionCall: {
     readonly name: string;
     readonly args: Record<string, unknown>;
+    readonly id?: string;
   };
+  /**
+   * Opaque provider signature (e.g. Gemini `thoughtSignature`) attached to the
+   * part. It must be echoed back verbatim on the next turn when replaying a
+   * model function call, otherwise Gemini rejects the follow-up request.
+   */
+  readonly thoughtSignature?: string;
 }
 
 export interface AiFunctionResponsePart {
@@ -50,6 +57,8 @@ export interface AiGenerateRequest {
 export interface AiFunctionCall {
   readonly name: string;
   readonly args: Record<string, unknown>;
+  readonly id?: string;
+  readonly thoughtSignature?: string;
 }
 
 export interface AiGenerateResult {

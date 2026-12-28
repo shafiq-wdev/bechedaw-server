@@ -1,34 +1,37 @@
 import { Router } from 'express';
 import { successEnvelope } from '../../shared/envelope.js';
+import { authenticate as defaultAuthenticate } from '../../middleware/authenticate.js';
+import { authorize } from '../../middleware/authorize.js';
+import { User } from '../users/user.model.js';
+import { Listing } from '../listings/listing.model.js';
+import { Order } from '../orders/order.model.js';
 
 const router = Router();
 
-router.get('/overview', async (req, res) => {
+router.get('/overview', defaultAuthenticate, authorize('admin'), async (req, res) => {
   try {
-    const session = req.app.get('db session');
-
     const [totalUsers, totalSellers, totalSellersPending, totalSellersApproved, totalListings, totalListingsActive, totalListingsPending, totalListingsSold, totalOrders, totalRevenue] = await Promise.all([
-      session?.query?.countDocuments ? session.query.countDocuments('User') : 0,
-      session?.query?.countDocuments ? session.query.countDocuments('User', { role: 'seller' }) : 0,
-      session?.query?.countDocuments ? session.query.countDocuments('User', { sellerStatus: 'pending' }) : 0,
-      session?.query?.countDocuments ? session.query.countDocuments('User', { sellerStatus: 'approved' }) : 0,
-      session?.query?.countDocuments ? session.query.countDocuments('Listing') : 0,
-      session?.query?.countDocuments ? session.query.countDocuments('Listing', { status: 'active' }) : 0,
-      session?.query?.countDocuments ? session.query.countDocuments('Listing', { status: 'pending' }) : 0,
-      session?.query?.countDocuments ? session.query.countDocuments('Listing', { status: 'sold' }) : 0,
-      session?.query?.countDocuments ? session.query.countDocuments('Order') : 0,
-      session?.query?.countDocuments ? session.query.countDocuments('Order', { paymentStatus: 'paid' }) : 0,
+      User.countDocuments({}),
+      User.countDocuments({ role: 'seller' }),
+      User.countDocuments({ sellerStatus: 'pending' }),
+      User.countDocuments({ sellerStatus: 'approved' }),
+      Listing.countDocuments({}),
+      Listing.countDocuments({ status: 'active' }),
+      Listing.countDocuments({ status: 'pending' }),
+      Listing.countDocuments({ status: 'sold' }),
+      Order.countDocuments({}),
+      Order.countDocuments({ paymentStatus: 'paid' }),
     ]);
 
-    const monthlyListings = await session?.query?.aggregate ? session.query.aggregate('Listing', [
+    const monthlyListings = await Listing.aggregate([
       { $group: { _id: { year: { $year: '$createdAt' }, month: { $month: '$createdAt' } }, count: { $sum: 1 } } },
       { $sort: { '_id.year': 1, '_id.month': 1 } }
-    ]).exec() : [];
+    ]).exec();
 
-    const monthlyOrders = await session?.query?.aggregate ? session.query.aggregate('Order', [
+    const monthlyOrders = await Order.aggregate([
       { $group: { _id: { year: { $year: '$createdAt' }, month: { $month: '$createdAt' } }, count: { $sum: 1 } } },
       { $sort: { '_id.year': 1, '_id.month': 1 } }
-    ]).exec() : [];
+    ]).exec();
 
     const stats = {
       totalUsers,
@@ -40,7 +43,7 @@ router.get('/overview', async (req, res) => {
       totalListingsPending: totalListingsPending,
       totalListingsSold: totalListingsSold,
       totalOrders,
-      totalRevenue,
+      totalRevenue: totalRevenue,
       monthlyListings: monthlyListings || [],
       monthlyOrders: monthlyOrders || [],
     };

@@ -581,4 +581,48 @@ describe('AI assistant (POST /api/v1/assistant/chat)', () => {
     expect(res.body.data.listings).toHaveLength(1);
     expect(res.body.data.listings[0].id).toBe(listing._id.toHexString());
   });
+
+  it('returns listings from every search round when the model searches more than once', async () => {
+    const seller = await createUser();
+    const category = await Category.create({ name: 'Mobile Phones', isActive: true });
+    const iphone = await Listing.create(
+      listingData(seller._id, category._id, { title: 'Apple iPhone 13 128GB', price: 28000 }),
+    );
+    const samsung = await Listing.create(
+      listingData(seller._id, category._id, {
+        title: 'Samsung Galaxy A54',
+        description: 'Samsung Galaxy A54 smartphone in good working condition.',
+        price: 25000,
+      }),
+    );
+
+    const provider = new FakeProvider((req, index) => {
+      if (index === 0) {
+        return { text: null, functionCalls: [{ name: 'searchListings', args: { q: 'iPhone' } }] };
+      }
+      if (index === 1) {
+        expect(readToolResponse(req).listings.map((item) => item.id)).toEqual([
+          iphone._id.toHexString(),
+        ]);
+        return { text: null, functionCalls: [{ name: 'searchListings', args: { q: 'Samsung' } }] };
+      }
+      expect(readToolResponse(req).listings.map((item) => item.id)).toEqual([
+        samsung._id.toHexString(),
+      ]);
+      return {
+        text: 'I found an Apple iPhone 13 128GB and a Samsung Galaxy A54.',
+        functionCalls: [],
+      };
+    });
+
+    const res = await request(makeApp(provider))
+      .post('/api/v1/assistant/chat')
+      .send({ message: 'Show me an iPhone or a Samsung phone' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.listings.map((item: { id: string }) => item.id).sort()).toEqual(
+      [iphone._id.toHexString(), samsung._id.toHexString()].sort(),
+    );
+    expect(provider.requests).toHaveLength(3);
+  });
 });
