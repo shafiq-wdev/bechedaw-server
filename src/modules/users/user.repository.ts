@@ -95,6 +95,20 @@ export async function approveSellerApplicantRecord(
     .exec();
 }
 
+export async function approvePendingSellerAccountRecord(
+  userId: Types.ObjectId,
+): Promise<UserRecord | null> {
+  return User.findOneAndUpdate(
+    { _id: userId, role: 'seller', sellerStatus: 'pending' },
+    // Include `role` so the model's cross-field sellerStatus validator can see
+    // it during update validation (role itself is unchanged by the filter).
+    { $set: { role: 'seller', sellerStatus: 'approved' } },
+    { returnDocument: 'after', runValidators: true },
+  )
+    .lean<UserRecord | null>()
+    .exec();
+}
+
 function buildSearchFilter(q: string | undefined, fields: readonly string[]): object {
   if (q === undefined || q.trim().length === 0) {
     return {};

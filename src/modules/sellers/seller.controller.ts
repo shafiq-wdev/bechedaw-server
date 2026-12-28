@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { getAuthContext } from '../../middleware/authorize.js';
 import { successEnvelope } from '../../shared/envelope.js';
 import {
+  approveAdminSeller,
   approveSellerApplication,
   banAdminSeller,
   getAdminSellerApplication,
@@ -73,6 +74,11 @@ export async function getAdminSellerHandler(req: Request, res: Response): Promis
   const query = req.validated?.query as AdminSellerDetailQueryInput;
   const result = await getAdminSellerDetail(paramsId(req), query);
   res.status(200).json(successEnvelope(result));
+}
+
+export async function approveAdminSellerHandler(req: Request, res: Response): Promise<void> {
+  const seller = await approveAdminSeller(paramsId(req));
+  res.status(200).json(successEnvelope(seller));
 }
 
 export async function banAdminSellerHandler(req: Request, res: Response): Promise<void> {

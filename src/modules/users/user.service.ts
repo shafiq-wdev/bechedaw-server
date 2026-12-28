@@ -3,6 +3,7 @@ import type { Order as OrderRecord } from '../orders/order.model.js';
 import { AppError } from '../../shared/errors.js';
 import type { AuthContext } from '../../middleware/authorize.js';
 import {
+  approvePendingSellerAccountRecord,
   approveSellerApplicantRecord,
   countOrdersByBuyerIds,
   countOrdersForUserDetail,
@@ -334,6 +335,13 @@ export async function approveSellerApplicant(
   if (updated === null) {
     throw new AppError(409, 'INVALID_STATE', 'Applicant account is not eligible for approval');
   }
+}
+
+/** Cross-module update helper: approve a pending direct-registration seller account. */
+export async function approvePendingSellerAccount(
+  id: Types.ObjectId,
+): Promise<UserRecord | null> {
+  return approvePendingSellerAccountRecord(id);
 }
 
 /** Cross-module read helper for admin seller listing. */

@@ -1279,6 +1279,86 @@ describe('admin sellers (/admin/sellers)', () => {
     expect(forbidden.status).toBe(403);
   });
 
+  it('approves a pending seller account so seller tools unlock', async () => {
+    const pendingSeller = await createUser({
+      role: 'seller',
+      sellerStatus: 'pending',
+      name: 'Pending Seller',
+      businessName: 'Pending Shop',
+    });
+    const approvedSeller = await createUser({
+      role: 'seller',
+      sellerStatus: 'approved',
+      name: 'Approved Seller',
+    });
+    const buyer = await createUser({ name: 'Buyer One' });
+    const admin = await createUser({ role: 'admin' });
+    const adminToken = await signToken(admin._id.toString());
+    const pendingToken = await signToken(pendingSeller._id.toString());
+
+    const beforeApproval = await request(app)
+      .patch('/api/v1/seller-profile')
+      .set('Authorization', bearer(pendingToken))
+      .send({ businessName: 'Still Pending' });
+    expect(beforeApproval.status).toBe(403);
+    expect(beforeApproval.body.error.code).toBe('SELLER_NOT_APPROVED');
+
+    const approved = await request(app)
+      .patch(`/api/v1/admin/sellers/${pendingSeller._id.toString()}/approve`)
+      .set('Authorization', bearer(adminToken));
+    expect(approved.status).toBe(200);
+    expect(approved.body.data).toMatchObject({
+      id: pendingSeller._id.toString(),
+      sellerStatus: 'approved',
+      isBanned: false,
+    });
+
+    const stored = await User.findById(pendingSeller._id).exec();
+    expect(stored?.role).toBe('seller');
+    expect(stored?.sellerStatus).toBe('approved');
+
+    const afterApproval = await request(app)
+      .patch('/api/v1/seller-profile')
+      .set('Authorization', bearer(pendingToken))
+      .send({ businessName: 'Now Approved Shop' });
+    expect(afterApproval.status).toBe(200);
+    expect(afterApproval.body.data.businessName).toBe('Now Approved Shop');
+
+    const repeat = await request(app)
+      .patch(`/api/v1/admin/sellers/${pendingSeller._id.toString()}/approve`)
+      .set('Authorization', bearer(adminToken));
+    expect(repeat.status).toBe(409);
+    expect(repeat.body.error.code).toBe('SELLER_ALREADY_APPROVED');
+
+    const alreadyApproved = await request(app)
+      .patch(`/api/v1/admin/sellers/${approvedSeller._id.toString()}/approve`)
+      .set('Authorization', bearer(adminToken));
+    expect(alreadyApproved.status).toBe(409);
+    expect(alreadyApproved.body.error.code).toBe('SELLER_ALREADY_APPROVED');
+
+    const buyerTarget = await request(app)
+      .patch(`/api/v1/admin/sellers/${buyer._id.toString()}/approve`)
+      .set('Authorization', bearer(adminToken));
+    expect(buyerTarget.status).toBe(404);
+    expect(buyerTarget.body.error.code).toBe('NOT_FOUND');
+
+    const invalidId = await request(app)
+      .patch('/api/v1/admin/sellers/not-an-id/approve')
+      .set('Authorization', bearer(adminToken));
+    expect(invalidId.status).toBe(400);
+    expect(invalidId.body.error.code).toBe('INVALID_ID');
+
+    const missing = await request(app)
+      .patch(`/api/v1/admin/sellers/${objectId().toString()}/approve`)
+      .set('Authorization', bearer(adminToken));
+    expect(missing.status).toBe(404);
+
+    const forbidden = await request(app)
+      .patch(`/api/v1/admin/sellers/${pendingSeller._id.toString()}/approve`)
+      .set('Authorization', bearer(pendingToken));
+    expect(forbidden.status).toBe(403);
+  });
+
   it('bans and unbans a seller with live immediate effect on their token', async () => {
     const seller = await createUser({
       role: 'seller',

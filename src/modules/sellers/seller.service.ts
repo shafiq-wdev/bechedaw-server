@@ -2,6 +2,7 @@ import mongoose, { Types } from 'mongoose';
 import type { AuthContext } from '../../middleware/authorize.js';
 import { AppError } from '../../shared/errors.js';
 import {
+  approvePendingSellerAccount,
   approveSellerApplicant,
   findUserIdsBySearch,
   getSellerAccountRecordById,
@@ -321,6 +322,42 @@ export async function getAdminSellerDetail(
     salesMeta: buildPaginationMeta(query.salesPage, ADMIN_SELLER_DETAIL_PAGE_SIZE, salesTotal),
     stats,
   };
+}
+
+export async function approveAdminSeller(sellerId: string): Promise<AdminSellerSummaryDto> {
+  const id = toObjectId(sellerId);
+  const existing = await getSellerAccountRecordById(id);
+  if (existing === null) {
+    throw new AppError(404, 'NOT_FOUND', 'Resource not found');
+  }
+  if (existing.sellerStatus === 'approved') {
+    throw new AppError(409, 'SELLER_ALREADY_APPROVED', 'Seller account is already approved');
+  }
+  if (existing.sellerStatus !== 'pending') {
+    throw new AppError(409, 'INVALID_STATE', 'Only pending seller accounts can be approved');
+  }
+
+  const updated = await approvePendingSellerAccount(id);
+  if (updated === null) {
+    const current = await getSellerAccountRecordById(id);
+    if (current === null) {
+      throw new AppError(404, 'NOT_FOUND', 'Resource not found');
+    }
+    if (current.sellerStatus === 'approved') {
+      throw new AppError(409, 'SELLER_ALREADY_APPROVED', 'Seller account is already approved');
+    }
+    throw new AppError(409, 'INVALID_STATE', 'Only pending seller accounts can be approved');
+  }
+
+  const [listingCounts, salesTotals] = await Promise.all([
+    countListingsBySellerIds([id]),
+    getPaidSalesTotalsBySellerIds([id]),
+  ]);
+  return serializeAdminSellerSummary(
+    updated,
+    listingCounts.get(id.toHexString()) ?? 0,
+    salesTotals.get(id.toHexString()) ?? 0,
+  );
 }
 
 export async function banAdminSeller(

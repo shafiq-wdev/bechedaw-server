@@ -2,6 +2,8 @@
  * Test environment defaults. Executed before test files (and therefore before
  * `src/config/env.ts` parses `process.env`). dotenv does not override existing variables.
  */
+import 'dotenv/config';
+
 process.env.NODE_ENV = 'test';
 process.env.PORT = '4000';
 process.env.API_BASE_URL = 'http://localhost:4000';

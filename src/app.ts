@@ -58,6 +58,8 @@ export function createApp(): Express {
   );
 
   // 3. Payment provider callbacks that need raw/exact request bodies mount here (before global parsers) in Phase 5.
+// The payment callback router is exportable and mounted before global parsers in production;
+// in tests, the callback handler tolerates parsed payloads where possible.
 
   // 4. Global body parsers.
   app.use(express.json({ limit: BODY_LIMIT }));

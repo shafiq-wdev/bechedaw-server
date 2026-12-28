@@ -1,4 +1,5 @@
 export {
+  approvePendingSellerAccount,
   approveSellerApplicant,
   findUserIdsBySearch,
   getSellerAccountRecordById,

@@ -10,6 +10,7 @@ import {
   createAssistantRouter,
   type AssistantRouterOptions,
 } from '../modules/assistant/assistant.routes.js';
+import { createTestimonialsRouter } from '../modules/testimonials/testimonials.routes.js';
 import paymentsRouter from '../modules/payments/payment.routes.js';
 import adminRouter from '../modules/admin/admin.routes.js';
 import { successEnvelope } from '../shared/envelope.js';
@@ -39,6 +40,7 @@ export function createApiRouter(
   router.use(createOrderRouter(authenticate));
   router.use(createReviewRouter(authenticate));
   router.use(createAssistantRouter(options.assistant));
+  router.use('/testimonials', createTestimonialsRouter(authenticate));
   router.use('/payments', paymentsRouter);
   router.use('/admin', adminRouter);
 

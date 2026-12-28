@@ -3,6 +3,7 @@ import { authenticate as defaultAuthenticate } from '../../middleware/authentica
 import { authorize } from '../../middleware/authorize.js';
 import { validate } from '../../middleware/validate.js';
 import {
+  approveAdminSellerHandler,
   approveSellerApplicationHandler,
   banAdminSellerHandler,
   getAdminSellerApplicationHandler,
@@ -83,6 +84,13 @@ export function createSellerRouter(authenticate: RequestHandler = defaultAuthent
     authorize('admin'),
     validate({ params: sellerIdParamsSchema, query: adminSellerDetailQuerySchema }),
     getAdminSellerHandler,
+  );
+  router.patch(
+    '/admin/sellers/:id/approve',
+    authenticate,
+    authorize('admin'),
+    validate({ params: sellerIdParamsSchema }),
+    approveAdminSellerHandler,
   );
   router.patch(
     '/admin/sellers/:id/ban',
