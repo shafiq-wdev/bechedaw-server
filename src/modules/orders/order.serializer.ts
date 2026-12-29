@@ -185,6 +185,7 @@ export function serializeSellerOrderSummary(
     status: record.status,
     paymentStatus: record.paymentStatus,
     canShip: record.status === 'confirmed' && record.paymentStatus === 'paid',
+    canDeliver: record.status === 'shipped' && record.paymentStatus === 'paid',
     createdAt: record.createdAt.toISOString(),
     updatedAt: record.updatedAt.toISOString(),
   };
@@ -222,7 +223,7 @@ export function serializeOrderDetail(
     refundReason: record.refundReason ?? null,
     canPay: isBuyer && paymentUnsettled,
     canCancel: isBuyer && paymentUnsettled,
-    canDeliver: isBuyer && record.status === 'shipped',
+    canDeliver: record.status === 'shipped' && record.paymentStatus === 'paid',
     canReview: isBuyer && record.status === 'delivered' && !summary.hasReview,
     canShip: isSeller && record.status === 'confirmed' && record.paymentStatus === 'paid',
   };

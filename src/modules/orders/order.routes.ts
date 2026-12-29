@@ -6,6 +6,7 @@ import {
   cancelBuyerOrderHandler,
   createOrderHandler,
   deliverBuyerOrderHandler,
+  deliverSellerOrderHandler,
   downloadBuyerOrderReceiptHandler,
   getBuyerOrderHandler,
   getSellerOrderHandler,
@@ -88,6 +89,13 @@ export function createOrderRouter(authenticate: RequestHandler = defaultAuthenti
     requireApprovedSeller,
     validate({ params: orderIdParamsSchema, body: shipOrderBodySchema }),
     shipSellerOrderHandler,
+  );
+  router.patch(
+    '/seller/orders/:id/deliver',
+    authenticate,
+    requireApprovedSeller,
+    validate({ params: orderIdParamsSchema }),
+    deliverSellerOrderHandler,
   );
 
   return router;

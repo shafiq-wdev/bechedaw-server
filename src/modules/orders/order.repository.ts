@@ -354,6 +354,24 @@ export async function deliverOrderRecord(
     .exec();
 }
 
+export async function deliverSellerOrderRecord(
+  orderId: Types.ObjectId,
+  sellerId: Types.ObjectId,
+): Promise<OrderRecord | null> {
+  return Order.findOneAndUpdate(
+    {
+      _id: orderId,
+      sellerId,
+      status: 'shipped',
+      paymentStatus: 'paid',
+    },
+    { $set: { status: 'delivered', deliveredAt: new Date() } },
+    { returnDocument: 'after', runValidators: true },
+  )
+    .lean<OrderRecord | null>()
+    .exec();
+}
+
 export async function findOrderUsersByIds(
   userIds: readonly Types.ObjectId[],
 ): Promise<OrderUserRecord[]> {

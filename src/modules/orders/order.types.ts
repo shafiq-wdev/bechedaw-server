@@ -134,6 +134,7 @@ export interface SellerOrderSummaryDto {
   status: OrderStatus;
   paymentStatus: OrderPaymentStatus;
   canShip: boolean;
+  canDeliver: boolean;
   createdAt: string;
   updatedAt: string;
 }

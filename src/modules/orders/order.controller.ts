@@ -5,6 +5,7 @@ import {
   cancelBuyerOrder,
   createOrder,
   deliverBuyerOrder,
+  deliverSellerOrder,
   getBuyerOrderDetail,
   getBuyerOrderReceipt,
   getSellerOrderDetail,
@@ -77,5 +78,10 @@ export async function getSellerOrderHandler(req: Request, res: Response): Promis
 export async function shipSellerOrderHandler(req: Request, res: Response): Promise<void> {
   const input = req.validated?.body as ShipOrderBodyInput;
   const order = await shipSellerOrder(getAuthContext(req), paramsId(req), input);
+  res.status(200).json(successEnvelope(order));
+}
+
+export async function deliverSellerOrderHandler(req: Request, res: Response): Promise<void> {
+  const order = await deliverSellerOrder(getAuthContext(req), paramsId(req));
   res.status(200).json(successEnvelope(order));
 }

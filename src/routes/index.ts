@@ -5,6 +5,7 @@ import { createListingRouter } from '../modules/listings/listing.routes.js';
 import { createOrderRouter } from '../modules/orders/order.routes.js';
 import { createReviewRouter } from '../modules/reviews/review.routes.js';
 import { createSellerRouter } from '../modules/sellers/seller.routes.js';
+import { createSellerDashboardRouter } from '../modules/seller-dashboard/seller-dashboard.routes.js';
 import { createUserRouter } from '../modules/users/user.routes.js';
 import { createUserDashboardRouter } from '../modules/user-dashboard/user-dashboard.routes.js';
 import {
@@ -36,6 +37,7 @@ export function createApiRouter(
   });
   router.use(createUserRouter(authenticate));
   router.use(createUserDashboardRouter(authenticate));
+  router.use(createSellerDashboardRouter(authenticate));
   router.use(createSellerRouter(authenticate));
   router.use(createCategoryRouter(authenticate));
   router.use(createListingRouter(authenticate));

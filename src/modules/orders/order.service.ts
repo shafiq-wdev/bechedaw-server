@@ -5,6 +5,7 @@ import {
   cancelOrderRecord,
   createOrderRecord,
   deliverOrderRecord,
+  deliverSellerOrderRecord,
   findActiveOrderReviewsByIds,
   findBuyerOrderRecordById,
   findBuyerOrderRecords,
@@ -396,6 +397,31 @@ export async function deliverBuyerOrder(
     throw invalidStateError('Only shipped orders can be marked as delivered');
   }
   return buildOrderDetail(updated, 'buyer');
+}
+
+export async function deliverSellerOrder(
+  auth: AuthContext,
+  orderId: string,
+): Promise<OrderDetailDto> {
+  assertApprovedSeller(auth);
+  const id = toObjectId(orderId);
+  const sellerId = toObjectId(auth.userId);
+  const existing = await findOrderRecordById(id);
+  if (existing === null) {
+    throw notFoundError();
+  }
+  if (!existing.sellerId.equals(sellerId)) {
+    throw new AppError(403, 'NOT_ORDER_SELLER', 'Only the order seller can mark it as delivered');
+  }
+  if (existing.status !== 'shipped' || existing.paymentStatus !== 'paid') {
+    throw invalidStateError('Only shipped, paid orders can be marked as delivered');
+  }
+
+  const updated = await deliverSellerOrderRecord(id, sellerId);
+  if (updated === null) {
+    throw invalidStateError('Only shipped, paid orders can be marked as delivered');
+  }
+  return buildOrderDetail(updated, 'seller');
 }
 
 export async function shipSellerOrder(
