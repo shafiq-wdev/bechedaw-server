@@ -21,6 +21,52 @@ import type {
 
 export const PUBLIC_LISTING_STATUSES: readonly ListingStatus[] = ['approved', 'active'];
 
+/**
+ * Older seed data stored `category`, `seller` and `featured` instead of the
+ * canonical `categoryId`, `sellerId` and `isFeatured` fields and omitted
+ * timestamps. Normalize those records on read so legacy rows cannot break
+ * public listing responses.
+ */
+type RawListingRecord = Partial<ListingRecord> & {
+  _id: Types.ObjectId;
+  category?: Types.ObjectId | string;
+  seller?: Types.ObjectId | string;
+  featured?: boolean;
+};
+
+const FALLBACK_OBJECT_ID = new Types.ObjectId('000000000000000000000000');
+
+function toObjectIdOrNull(value: unknown): Types.ObjectId | null {
+  if (value instanceof Types.ObjectId) {
+    return value;
+  }
+  if (typeof value === 'string' && /^[0-9a-fA-F]{24}$/.test(value)) {
+    return new Types.ObjectId(value);
+  }
+  return null;
+}
+
+function normalizeListingRecord(record: RawListingRecord): ListingRecord {
+  const createdAt = record.createdAt instanceof Date ? record.createdAt : record._id.getTimestamp();
+  const updatedAt = record.updatedAt instanceof Date ? record.updatedAt : createdAt;
+  return {
+    ...(record as ListingRecord),
+    categoryId:
+      toObjectIdOrNull(record.categoryId) ?? toObjectIdOrNull(record.category) ?? FALLBACK_OBJECT_ID,
+    sellerId:
+      toObjectIdOrNull(record.sellerId) ?? toObjectIdOrNull(record.seller) ?? FALLBACK_OBJECT_ID,
+    isFeatured: record.isFeatured ?? record.featured ?? false,
+    views: typeof record.views === 'number' ? record.views : 0,
+    createdAt,
+    updatedAt,
+  };
+}
+
+function appendAndCondition(filter: Record<string, unknown>, condition: Record<string, unknown>) {
+  const existing = Array.isArray(filter.$and) ? (filter.$and as Record<string, unknown>[]) : [];
+  filter.$and = [...existing, condition];
+}
+
 export function isPublicListingStatus(status: ListingStatus): boolean {
   return PUBLIC_LISTING_STATUSES.includes(status);
 }
@@ -47,11 +93,20 @@ async function findBannedSellerIds(): Promise<Types.ObjectId[]> {
 
 async function buildPublicListingFilter(): Promise<Record<string, unknown>> {
   const bannedSellerIds = await findBannedSellerIds();
-  return {
+  const filter: Record<string, unknown> = {
     status: { $in: [...PUBLIC_LISTING_STATUSES] },
     deletedAt: null,
-    ...(bannedSellerIds.length > 0 ? { sellerId: { $nin: bannedSellerIds } } : {}),
   };
+  if (bannedSellerIds.length > 0) {
+    appendAndCondition(filter, {
+      $or: [
+        { sellerId: { $exists: true, $nin: bannedSellerIds } },
+        { sellerId: { $exists: false }, seller: { $exists: true, $nin: bannedSellerIds } },
+        { sellerId: { $exists: false }, seller: { $exists: false } },
+      ],
+    });
+  }
+  return filter;
 }
 
 function applyTextSearchFilter(filter: Record<string, unknown>, q: string | undefined): void {
@@ -114,7 +169,8 @@ export async function findPublicListingRecords(
 
   applyTextSearchFilter(filter, query.q);
   if (query.category !== undefined) {
-    filter.categoryId = new Types.ObjectId(query.category);
+    const categoryId = new Types.ObjectId(query.category);
+    appendAndCondition(filter, { $or: [{ categoryId }, { category: categoryId }] });
   }
   const priceRange = buildPriceFilter(query.minPrice, query.maxPrice);
   if (priceRange !== undefined) {
@@ -133,11 +189,11 @@ export async function findPublicListingRecords(
       .sort(buildPublicSort(query.sort))
       .skip(skip)
       .limit(query.limit)
-      .lean<ListingRecord[]>()
+      .lean<RawListingRecord[]>()
       .exec(),
     Listing.countDocuments(filter).exec(),
   ]);
-  return { records, total };
+  return { records: records.map(normalizeListingRecord), total };
 }
 
 /**
@@ -158,20 +214,22 @@ export async function findPublicListingRecordsByIds(
   return Listing.find(filter)
     .sort({ createdAt: -1, _id: -1 })
     .limit(listingIds.length)
-    .lean<ListingRecord[]>()
-    .exec();
+    .lean<RawListingRecord[]>()
+    .exec()
+    .then((records) => records.map(normalizeListingRecord));
 }
 
 export async function findFeaturedListingRecords(limit: number): Promise<ListingRecord[]> {
   const filter = {
     ...(await buildPublicListingFilter()),
-    isFeatured: true,
+    $or: [{ isFeatured: true }, { featured: true }],
   };
   return Listing.find(filter)
     .sort({ createdAt: -1, _id: -1 })
     .limit(limit)
-    .lean<ListingRecord[]>()
-    .exec();
+    .lean<RawListingRecord[]>()
+    .exec()
+    .then((records) => records.map(normalizeListingRecord));
 }
 
 export async function findSellerListingRecords(
@@ -193,11 +251,11 @@ export async function findSellerListingRecords(
       .sort(buildSellerSort(query.sort))
       .skip(skip)
       .limit(query.limit)
-      .lean<ListingRecord[]>()
+      .lean<RawListingRecord[]>()
       .exec(),
     Listing.countDocuments(filter).exec(),
   ]);
-  return { records, total };
+  return { records: records.map(normalizeListingRecord), total };
 }
 
 async function findSellerIdsMatchingSearch(pattern: RegExp): Promise<Types.ObjectId[]> {
@@ -240,26 +298,28 @@ export async function findAdminListingRecords(
       .sort(buildSellerSort(query.sort))
       .skip(skip)
       .limit(query.limit)
-      .lean<ListingRecord[]>()
+      .lean<RawListingRecord[]>()
       .exec(),
     Listing.countDocuments(filter).exec(),
   ]);
-  return { records, total };
+  return { records: records.map(normalizeListingRecord), total };
 }
 
 export async function findListingRecordById(
   listingId: Types.ObjectId,
 ): Promise<ListingRecord | null> {
-  return Listing.findById(listingId).lean<ListingRecord | null>().exec();
+  const record = await Listing.findById(listingId).lean<RawListingRecord | null>().exec();
+  return record === null ? null : normalizeListingRecord(record);
 }
 
 export async function findOwnedListingRecordById(
   listingId: Types.ObjectId,
   sellerId: Types.ObjectId,
 ): Promise<ListingRecord | null> {
-  return Listing.findOne({ _id: listingId, sellerId, deletedAt: null })
-    .lean<ListingRecord | null>()
+  const record = await Listing.findOne({ _id: listingId, sellerId, deletedAt: null })
+    .lean<RawListingRecord | null>()
     .exec();
+  return record === null ? null : normalizeListingRecord(record);
 }
 
 export async function findListingCategoriesByIds(

@@ -69,7 +69,9 @@ export async function deleteCategoryRecord(
 }
 
 export async function countListingsByCategory(categoryId: Types.ObjectId): Promise<number> {
-  return Listing.countDocuments({ categoryId }).exec();
+  return Listing.countDocuments({
+    $or: [{ categoryId }, { category: categoryId }],
+  }).exec();
 }
 
 export async function countListingsByCategoryIds(
@@ -79,8 +81,12 @@ export async function countListingsByCategoryIds(
     return new Map();
   }
   const rows = await Listing.aggregate<{ _id: Types.ObjectId; count: number }>([
-    { $match: { categoryId: { $in: categoryIds } } },
-    { $group: { _id: '$categoryId', count: { $sum: 1 } } },
+    {
+      $match: {
+        $or: [{ categoryId: { $in: categoryIds } }, { category: { $in: categoryIds } }],
+      },
+    },
+    { $group: { _id: { $ifNull: ['$categoryId', '$category'] }, count: { $sum: 1 } } },
   ]).exec();
   return new Map(rows.map((row) => [row._id.toHexString(), row.count]));
 }
