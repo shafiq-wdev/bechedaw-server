@@ -40,7 +40,7 @@ export function createApiRouter(
   router.use(createOrderRouter(authenticate));
   router.use(createReviewRouter(authenticate));
   router.use(createAssistantRouter(options.assistant));
-  router.use('/testimonials', createTestimonialsRouter(authenticate));
+  router.use(createTestimonialsRouter(authenticate));
   router.use('/payments', paymentsRouter);
   router.use('/admin', adminRouter);
 
