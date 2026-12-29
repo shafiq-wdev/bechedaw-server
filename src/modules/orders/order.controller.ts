@@ -6,6 +6,7 @@ import {
   createOrder,
   deliverBuyerOrder,
   getBuyerOrderDetail,
+  getBuyerOrderReceipt,
   getSellerOrderDetail,
   listBuyerOrders,
   listSellerOrders,
@@ -38,6 +39,17 @@ export async function listBuyerOrdersHandler(req: Request, res: Response): Promi
 export async function getBuyerOrderHandler(req: Request, res: Response): Promise<void> {
   const order = await getBuyerOrderDetail(getAuthContext(req), paramsId(req));
   res.status(200).json(successEnvelope(order));
+}
+
+export async function downloadBuyerOrderReceiptHandler(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const receipt = await getBuyerOrderReceipt(getAuthContext(req), paramsId(req));
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${receipt.filename}"`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(200).send(receipt.html);
 }
 
 export async function cancelBuyerOrderHandler(req: Request, res: Response): Promise<void> {

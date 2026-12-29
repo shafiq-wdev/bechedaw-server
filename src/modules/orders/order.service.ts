@@ -46,6 +46,7 @@ import type {
   ShipOrderBodyInput,
 } from './order.validation.js';
 import type { ListingSnapshot, ShippingAddress } from './order.model.js';
+import { renderOrderReceiptHtml } from './order.receipt.js';
 
 const CURRENCY = 'BDT';
 
@@ -288,6 +289,29 @@ export async function getBuyerOrderDetail(
     throw notFoundError();
   }
   return buildOrderDetail(record, 'buyer');
+}
+
+export interface OrderReceiptFile {
+  filename: string;
+  html: string;
+}
+
+export async function getBuyerOrderReceipt(
+  auth: AuthContext,
+  orderId: string,
+): Promise<OrderReceiptFile> {
+  const record = await findBuyerOrderRecordById(toObjectId(orderId), toObjectId(auth.userId));
+  if (record === null) {
+    throw notFoundError();
+  }
+  if (record.paymentStatus !== 'paid') {
+    throw invalidStateError('Receipt is only available for paid orders');
+  }
+  const order = await buildOrderDetail(record, 'buyer');
+  return {
+    filename: `bechedaw-receipt-${order.id}.html`,
+    html: renderOrderReceiptHtml(order),
+  };
 }
 
 export async function getSellerOrderDetail(

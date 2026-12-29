@@ -1,14 +1,19 @@
 import { Router, type RequestHandler } from 'express';
 import { authenticate as defaultAuthenticate } from '../../middleware/authenticate.js';
-import { getUserDashboardHandler } from './user-dashboard.controller.js';
+import { authorize } from '../../middleware/authorize.js';
+import { getUserDashboardOverviewHandler } from './user-dashboard.controller.js';
 
 export function createUserDashboardRouter(
   authenticate: RequestHandler = defaultAuthenticate,
 ): Router {
   const router = Router();
 
-  // User dashboard overview - requires authentication
-  router.get('/overview', authenticate, getUserDashboardHandler);
+  router.get(
+    '/dashboard/user/overview',
+    authenticate,
+    authorize('user', 'seller'),
+    getUserDashboardOverviewHandler,
+  );
 
   return router;
 }

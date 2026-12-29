@@ -6,6 +6,7 @@ import {
   cancelBuyerOrderHandler,
   createOrderHandler,
   deliverBuyerOrderHandler,
+  downloadBuyerOrderReceiptHandler,
   getBuyerOrderHandler,
   getSellerOrderHandler,
   listBuyerOrdersHandler,
@@ -44,6 +45,13 @@ export function createOrderRouter(authenticate: RequestHandler = defaultAuthenti
     authorize('user', 'seller'),
     validate({ params: orderIdParamsSchema }),
     getBuyerOrderHandler,
+  );
+  router.get(
+    '/orders/:id/receipt',
+    authenticate,
+    authorize('user', 'seller'),
+    validate({ params: orderIdParamsSchema }),
+    downloadBuyerOrderReceiptHandler,
   );
   router.patch(
     '/orders/:id/cancel',

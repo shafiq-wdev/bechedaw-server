@@ -1325,6 +1325,125 @@ describe('fulfilment transitions and cancellation', () => {
   });
 });
 
+describe('GET buyer order receipt', () => {
+  it('returns an escaped downloadable HTML receipt for the buyer own paid order', async () => {
+    const seller = await createUser({
+      name: 'Ayesha Seller',
+      role: 'seller',
+      businessName: 'Ayesha & Co <Closet>',
+    });
+    const buyer = await createUser({ name: 'Buyer <One>' });
+    const category = await createCategory();
+    const listing = await createListing(seller._id, category._id);
+    const order = await createOrderSeed(buyer._id, seller._id, listing._id, category._id, {
+      status: 'delivered',
+      paymentStatus: 'paid',
+      amount: 28500,
+      shippingAddress: {
+        ...validShippingAddress,
+        fullName: 'Ayesha <Rahman>',
+      },
+      listingSnapshot: {
+        title: '<script>alert("xss")</script> Camera & Lens',
+        image: validImage,
+        price: 28500,
+        condition: 'like-new',
+        categoryId: category._id,
+        categoryName: 'Electronics',
+      },
+    });
+    await createPaidPayment(order._id, 28500, {
+      transactionId: 'txn_<paid>&"quoted"',
+      method: 'sslcommerz',
+    });
+
+    const res = await request(app)
+      .get(`/api/v1/orders/${order._id.toString()}/receipt`)
+      .set('Authorization', await authHeader(buyer));
+
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toContain('text/html');
+    expect(res.headers['content-disposition']).toBe(
+      `attachment; filename="bechedaw-receipt-${order._id.toString()}.html"`,
+    );
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.text).toContain('Bechedaw receipt');
+    expect(res.text).toContain(order._id.toString());
+    expect(res.text).toContain('BDT 28,500.00');
+    expect(res.text).toContain('Ayesha &amp; Co &lt;Closet&gt;');
+    expect(res.text).toContain('Ayesha &lt;Rahman&gt;');
+    expect(res.text).toContain('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt; Camera &amp; Lens');
+    expect(res.text).toContain('txn_&lt;paid&gt;&amp;&quot;quoted&quot;');
+    expect(res.text).toContain('Sslcommerz');
+    expect(res.text).not.toContain('<script>alert("xss")</script>');
+  });
+
+  it('rejects unpaid, refunded, non-owner, missing and unauthenticated receipt requests', async () => {
+    const seller = await createUser({ role: 'seller' });
+    const buyer = await createUser();
+    const otherBuyer = await createUser();
+    const admin = await createUser({ role: 'admin' });
+    const category = await createCategory();
+    const listing = await createListing(seller._id, category._id);
+
+    const unpaidOrder = await createOrderSeed(buyer._id, seller._id, listing._id, category._id, {
+      status: 'pending',
+      paymentStatus: 'unpaid',
+    });
+    const refundedOrder = await createOrderSeed(
+      buyer._id,
+      seller._id,
+      listing._id,
+      category._id,
+      { status: 'refunded', paymentStatus: 'refunded' },
+    );
+    const paidOrder = await createOrderSeed(buyer._id, seller._id, listing._id, category._id, {
+      status: 'confirmed',
+      paymentStatus: 'paid',
+    });
+    await createPaidPayment(paidOrder._id, 28500);
+
+    for (const order of [unpaidOrder, refundedOrder]) {
+      const res = await request(app)
+        .get(`/api/v1/orders/${order._id.toString()}/receipt`)
+        .set('Authorization', await authHeader(buyer));
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('INVALID_STATE');
+    }
+
+    const otherBuyerRes = await request(app)
+      .get(`/api/v1/orders/${paidOrder._id.toString()}/receipt`)
+      .set('Authorization', await authHeader(otherBuyer));
+    expect(otherBuyerRes.status).toBe(404);
+
+    const sellerRes = await request(app)
+      .get(`/api/v1/orders/${paidOrder._id.toString()}/receipt`)
+      .set('Authorization', await authHeader(seller));
+    expect(sellerRes.status).toBe(404);
+
+    const adminRes = await request(app)
+      .get(`/api/v1/orders/${paidOrder._id.toString()}/receipt`)
+      .set('Authorization', await authHeader(admin));
+    expect(adminRes.status).toBe(403);
+
+    const missing = await request(app)
+      .get(`/api/v1/orders/${objectId().toString()}/receipt`)
+      .set('Authorization', await authHeader(buyer));
+    expect(missing.status).toBe(404);
+
+    const malformed = await request(app)
+      .get('/api/v1/orders/bad-id/receipt')
+      .set('Authorization', await authHeader(buyer));
+    expect(malformed.status).toBe(400);
+    expect(malformed.body.error.code).toBe('INVALID_ID');
+
+    const unauthenticated = await request(app).get(
+      `/api/v1/orders/${paidOrder._id.toString()}/receipt`,
+    );
+    expect(unauthenticated.status).toBe(401);
+  });
+});
+
 describe('concurrent order creation', () => {
   it('allows exactly one of two simultaneous buyers to reserve and order the same listing', async () => {
     const seller = await createUser({ role: 'seller' });
