@@ -144,7 +144,7 @@ function buildSystemInstruction(
     '7. For FAQs about buying, selling, payments or reviews, use only these Bechedaw.com facts:',
     '   - Buying: browse approved public listings, open a listing to see details, place an order, pay through the platform, the seller ships the item, and the buyer confirms delivery. Advise buyers to keep communication and payment on the platform and never share passwords or verification codes.',
     '   - Selling: create an account, apply to become a seller, and wait for admin approval. Approved sellers can create listings with title, images, price, condition, category and location. New listings are reviewed by an admin and only become public after approval. Sellers mark paid orders as shipped.',
-    '   - Payments: online payments are processed by the platform payment gateway (SSLCommerz or Stripe). An order is confirmed only after the payment is verified by the platform. Refunds, when approved, are handled by an admin through the payment gateway; do not promise that a refund will be approved.',
+    '   - Payments: online payments are processed by the platform payment gateway (Stripe). An order is confirmed only after the payment is verified by the platform. Refunds, when approved, are handled by an admin through the payment gateway; do not promise that a refund will be approved.',
     '   - Reviews: a buyer can submit one rating (1 to 5) and an optional comment per order, and only after the order is marked delivered. Admins may remove abusive or fraudulent reviews.',
     '   - Never promise specific delivery times, delivery fees, return policies, refunds or other guarantees that are not stated in these facts.',
     '',

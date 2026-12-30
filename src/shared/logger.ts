@@ -42,7 +42,6 @@ export const logger = pino({
       'CLOUDINARY_API_SECRET',
       'STRIPE_SECRET_KEY',
       'STRIPE_WEBHOOK_SECRET',
-      'SSLCZ_STORE_PASSWORD',
       'BETTER_AUTH_SECRET',
     ],
     censor: '[redacted]',

@@ -1,66 +1,50 @@
-import { Router, type RequestHandler } from 'express';
+import { Router } from 'express';
 import { authenticate as defaultAuthenticate } from '../../middleware/authenticate.js';
 import { authorize } from '../../middleware/authorize.js';
 import { validate } from '../../middleware/validate.js';
 import controller from './payment.controller.js';
-import {
-  initiatePaymentSchema,
-  paymentIdParamsSchema,
-  orderIdQuerySchema,
-} from './payment.validation.js';
+import { initiatePaymentSchema, paymentIdParamsSchema, orderIdQuerySchema } from './payment.validation.js';
 
-// Payment initiation router
-const paymentInitRouter = Router();
+const router = Router();
 
 // Payment initiation: create payment and redirect
 // Requires authentication + role gate; amount derived from DB order (client amount rejected)
-paymentInitRouter.post(
+router.post(
   '/initiate',
   defaultAuthenticate,
   authorize('user', 'seller'),
   validate({ body: initiatePaymentSchema }),
-  controller.initiate,
+  controller.initiate.bind(controller),
 );
 
-// Payment gateway callbacks - must mount before global body parsers
-// These routes are added in app.ts before the global JSON parsers (Phase 5).
-// The raw body is available on req.body when called directly, or we fall back to JSON stringify.
-// Important: in app.ts, the payment callback router is mounted at /api/v1/payments/callback/:provider
-// BEFORE the global express.json() parser, so req.body contains the raw request body.
-// NO JWT verification - provider signature verification only.
-paymentInitRouter.post(
-  '/callback/:provider',
-  controller.callback,
-);
+// Browser return from payment gateway (success/fail/cancel). No auth; server verifies.
+router.get('/return/:provider', controller.returnFromGateway.bind(controller));
+router.post('/return/:provider', controller.returnFromGateway.bind(controller));
 
-// Get payment by ID - authenticated users/sellers; owner-only reads with sanitised DTO
-paymentInitRouter.get(
-  '/:id',
-  defaultAuthenticate,
-  authorize('user', 'seller'),
-  validate({ params: paymentIdParamsSchema }),
-  controller.getById,
-);
+// Payment gateway callbacks (IPN). No JWT auth; provider verification only.
+// Also mounted in app.ts before global body parsers for raw-body verification.
+router.post('/callback/:provider', controller.callback.bind(controller));
 
 // Get payment history for an order - authenticated users/sellers; owner-only
-paymentInitRouter.get(
+router.get(
   '/order/:orderId',
   defaultAuthenticate,
   authorize('user', 'seller'),
   validate({ params: orderIdQuerySchema }),
-  controller.getByOrder,
+  controller.getByOrder.bind(controller),
 );
 
 // Get own payment history (mine) - authenticated users; sanitised DTOs, no gatewayResponse
-paymentInitRouter.get(
-  '/mine',
-  defaultAuthenticate,
-  validate({ query: orderIdQuerySchema }),
-  controller.getMine,
-);
+router.get('/mine', defaultAuthenticate, controller.getMine.bind(controller));
 
-// Export the router as default, but also create named exports for the API router
-const router = paymentInitRouter;
+// Get payment by ID - authenticated users/sellers; owner-only reads with sanitised DTO
+router.get(
+  '/:id',
+  defaultAuthenticate,
+  authorize('user', 'seller'),
+  validate({ params: paymentIdParamsSchema }),
+  controller.getById.bind(controller),
+);
 
 export default router;
 export { router };

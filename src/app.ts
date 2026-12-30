@@ -57,9 +57,31 @@ export function createApp(): Express {
     }),
   );
 
-  // 3. Payment provider callbacks that need raw/exact request bodies mount here (before global parsers) in Phase 5.
-// The payment callback router is exportable and mounted before global parsers in production;
-// in tests, the callback handler tolerates parsed payloads where possible.
+  // 3. Payment provider callbacks/returns that need raw/exact request bodies mount here (before global parsers).
+  // Stripe sends signed webhook payloads; capture raw body for signature verification.
+  app.post(
+    '/api/v1/payments/callback/:provider',
+    express.text({ type: '*/*', limit: BODY_LIMIT }),
+    (req, res, next) => {
+      import('./modules/payments/payment.controller.js')
+        .then((m) => m.default.callback(req, res))
+        .catch(next);
+    },
+  );
+  app.post(
+    '/api/v1/payments/return/:provider',
+    express.text({ type: '*/*', limit: BODY_LIMIT }),
+    (req, res, next) => {
+      import('./modules/payments/payment.controller.js')
+        .then((m) => m.default.returnFromGateway(req, res))
+        .catch(next);
+    },
+  );
+  app.get('/api/v1/payments/return/:provider', (req, res, next) => {
+    import('./modules/payments/payment.controller.js')
+      .then((m) => m.default.returnFromGateway(req, res))
+      .catch(next);
+  });
 
   // 4. Global body parsers.
   app.use(express.json({ limit: BODY_LIMIT }));

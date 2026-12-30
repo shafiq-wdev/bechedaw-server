@@ -69,10 +69,7 @@ const envSchema = z
     BETTER_AUTH_ISSUER: httpOrigin,
     BETTER_AUTH_AUDIENCE: nonEmptyString,
 
-    PAYMENT_PROVIDER: z.enum(['sslcommerz', 'stripe']),
-    SSLCZ_STORE_ID: optionalString,
-    SSLCZ_STORE_PASSWORD: optionalString,
-    SSLCZ_IS_SANDBOX: optionalBoolean,
+    PAYMENT_PROVIDER: z.enum(['stripe']),
     STRIPE_SECRET_KEY: optionalString,
     STRIPE_WEBHOOK_SECRET: optionalString,
 
@@ -123,19 +120,7 @@ const envSchema = z
       ['GEMINI_MODEL', value.GEMINI_MODEL],
     ];
 
-    if (value.PAYMENT_PROVIDER === 'sslcommerz') {
-      requiredInProduction.push(
-        ['SSLCZ_STORE_ID', value.SSLCZ_STORE_ID],
-        ['SSLCZ_STORE_PASSWORD', value.SSLCZ_STORE_PASSWORD],
-      );
-      if (value.SSLCZ_IS_SANDBOX === undefined) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['SSLCZ_IS_SANDBOX'],
-          message: 'Required in production',
-        });
-      }
-    } else {
+    if (value.PAYMENT_PROVIDER === 'stripe') {
       requiredInProduction.push(
         ['STRIPE_SECRET_KEY', value.STRIPE_SECRET_KEY],
         ['STRIPE_WEBHOOK_SECRET', value.STRIPE_WEBHOOK_SECRET],

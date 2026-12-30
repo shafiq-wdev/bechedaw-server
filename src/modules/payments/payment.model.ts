@@ -90,7 +90,7 @@ export const paymentSchema = new Schema<Payment>(
       type: String,
       enum: {
         values: [...PAYMENT_PROVIDERS],
-        message: 'provider must be one of: sslcommerz, stripe',
+        message: 'provider must be one of: stripe',
       },
     },
     providerRef: {

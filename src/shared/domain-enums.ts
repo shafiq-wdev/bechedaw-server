@@ -28,7 +28,7 @@ export type OrderPaymentStatus = (typeof ORDER_PAYMENT_STATUSES)[number];
 export const PAYMENT_STATUSES = ['pending', 'paid', 'failed', 'refunded'] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
-export const PAYMENT_PROVIDERS = ['sslcommerz', 'stripe'] as const;
+export const PAYMENT_PROVIDERS = ['stripe'] as const;
 export type PaymentProvider = (typeof PAYMENT_PROVIDERS)[number];
 
 export const SELLER_APPLICATION_STATUSES = ['pending', 'approved', 'rejected'] as const;

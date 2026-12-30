@@ -1,0 +1,580 @@
+﻿'use client';
+
+import Link from 'next/link';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { initiatePayment } from '@/features/payments/api';
+import {
+  ArrowLeft,
+  CalendarClock,
+  CreditCard,
+  MapPin,
+  MessageSquareText,
+  PackageCheck,
+  ReceiptText,
+  Store,
+  XCircle,
+} from 'lucide-react';
+import { Badge, type BadgeProps } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { EmptyState } from '@/components/shared/empty-state';
+import { ErrorState } from '@/components/shared/error-state';
+import { FormAlert } from '@/components/shared/form-alert';
+import { StarRating } from '@/components/shared/star-rating';
+import { ThumbnailImage } from '@/components/shared/thumbnail-image';
+import { UserAvatar } from '@/components/shared/user-avatar';
+import { DashboardPageHeader } from '@/features/dashboard/components/dashboard-page-header';
+import { formatListingCondition } from '@/features/listings/mappers';
+import { isApiError } from '@/lib/api/client';
+import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils/format';
+import type { OrderDetailDto, PaymentStatus } from '@/types/order';
+import { useBuyerOrder } from '../hooks';
+import { formatOrderReference } from '../presentation';
+import { OrderStatusBadge, PaymentStatusBadge } from './order-badges';
+import { CancelOrderDialog } from './cancel-order-dialog';
+import { DeliverOrderDialog } from './deliver-order-dialog';
+import { DownloadReceiptButton } from './download-receipt-button';
+import { OrderDetailSkeleton } from './order-detail-skeleton';
+import { ReviewOrderDialog } from './review-order-dialog';
+
+const PAYMENT_RECORD_LABELS: Record<PaymentStatus, string> = {
+  pending: 'Pending',
+  paid: 'Paid',
+  failed: 'Failed',
+  refunded: 'Refunded',
+};
+
+const PAYMENT_RECORD_VARIANTS: Record<PaymentStatus, NonNullable<BadgeProps['variant']>> = {
+  pending: 'warning',
+  paid: 'success',
+  failed: 'outline',
+  refunded: 'muted',
+};
+
+interface TimelineEntry {
+  readonly label: string;
+  readonly timestamp: string;
+  readonly description: string;
+}
+
+function buildTimeline(order: OrderDetailDto): readonly TimelineEntry[] {
+  const { timeline } = order;
+  const entries: TimelineEntry[] = [
+    {
+      label: 'Order placed',
+      timestamp: timeline.createdAt,
+      description: 'The item was reserved and your order was created.',
+    },
+  ];
+  if (timeline.confirmedAt) {
+    entries.push({
+      label: 'Order confirmed',
+      timestamp: timeline.confirmedAt,
+      description: 'Your payment was confirmed and the seller was notified.',
+    });
+  }
+  if (timeline.shippedAt) {
+    entries.push({
+      label: 'Shipped',
+      timestamp: timeline.shippedAt,
+      description: 'The seller handed the item over for delivery.',
+    });
+  }
+  if (timeline.deliveredAt) {
+    entries.push({
+      label: 'Delivered',
+      timestamp: timeline.deliveredAt,
+      description: 'You confirmed receipt of the item.',
+    });
+  }
+  if (timeline.cancelledAt) {
+    entries.push({
+      label: 'Cancelled',
+      timestamp: timeline.cancelledAt,
+      description: 'This order was cancelled.',
+    });
+  }
+  if (timeline.refundedAt) {
+    entries.push({
+      label: 'Refunded',
+      timestamp: timeline.refundedAt,
+      description: 'The payment for this order was refunded.',
+    });
+  }
+  return entries;
+}
+
+interface OrderDetailViewProps {
+  readonly orderId: string;
+  /** Base route used for the back link and error actions. Defaults to the buyer dashboard. */
+  readonly ordersBasePath?: string;
+  /** Label for the link back to the order list. */
+  readonly homeLabel?: string;
+}
+
+/** Buyer order detail with timeline, shipping address, payment info and actions (ORD-04 to ORD-07). */
+export function OrderDetailView({
+  orderId,
+  ordersBasePath = '/dashboard/user/orders',
+  homeLabel = 'Back to orders',
+}: OrderDetailViewProps) {
+  const normalizedBasePath = ordersBasePath.replace(/\/+$/, '') || '/dashboard/user/orders';
+  const orderQuery = useBuyerOrder(orderId);
+  const [deliverOpen, setDeliverOpen] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
+
+  if (orderQuery.isPending) {
+    return <OrderDetailSkeleton />;
+  }
+
+  if (orderQuery.isError) {
+    const notFound = isApiError(orderQuery.error) && orderQuery.error.status === 404;
+    return (
+      <ErrorState
+        title={notFound ? 'Order not found' : 'Order could not be loaded'}
+        description={
+          notFound
+            ? 'This order does not exist or is not part of your account. Check your order list for the right reference.'
+            : 'We could not load this order right now. Please try again in a moment.'
+        }
+        error={notFound ? undefined : orderQuery.error}
+        onRetry={notFound ? undefined : () => void orderQuery.refetch()}
+        retryLabel="Reload order"
+        homeHref={normalizedBasePath}
+        homeLabel={homeLabel}
+        className="mx-auto w-full max-w-xl"
+      />
+    );
+  }
+
+  const order = orderQuery.data;
+  const sellerName = order.seller.businessName?.trim() || 'Marketplace seller';
+  const snapshot = order.listingSnapshot;
+  const itemTitle = snapshot?.title ?? order.listing.title;
+  const itemImage = snapshot?.image ?? order.listing.image;
+  const itemPrice = snapshot?.price ?? order.amount;
+  const timelineEntries = buildTimeline(order);
+  const hasActions = order.canDeliver || order.canReview || order.canCancel || order.canPay;
+
+  const handlePayNow = async () => {
+    try {
+      setPaying(true);
+      const payment = await initiatePayment(order.id);
+      if (payment.redirectUrl) {
+        window.location.href = payment.redirectUrl;
+        return;
+      }
+      toast.info('Payment initiated', { description: 'Please follow the payment instructions.' });
+    } catch (err: any) {
+      toast.error('Could not start payment', {
+        description: err?.message || 'Please try again.',
+      });
+    } finally {
+      setPaying(false);
+    }
+  };
+
+  return (
+    <div className="grid gap-6">
+      <div className="grid gap-3">
+        <Link
+          href={normalizedBasePath}
+          className="inline-flex w-fit items-center gap-2 rounded-sm text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          {homeLabel}
+        </Link>
+        <DashboardPageHeader
+          eyebrow={`Order ${formatOrderReference(order.id)}`}
+          title={itemTitle}
+          description={`Placed on ${formatDate(order.createdAt)} with ${sellerName}.`}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <OrderStatusBadge status={order.status} />
+              <PaymentStatusBadge status={order.paymentStatus} />
+            </div>
+          }
+        />
+      </div>
+
+      {order.status === 'cancelled' ? (
+        <FormAlert variant="warning" title="This order was cancelled">
+          {order.cancellationReason?.trim()
+            ? `Reason: ${order.cancellationReason.trim()}`
+            : 'No cancellation reason was recorded.'}
+        </FormAlert>
+      ) : null}
+
+      {order.status === 'refunded' ? (
+        <FormAlert variant="info" title="This order was refunded">
+          {order.refundReason?.trim()
+            ? `Reason: ${order.refundReason.trim()}`
+            : 'The payment for this order has been refunded.'}
+        </FormAlert>
+      ) : null}
+
+      {orderQuery.isError ? (
+        <FormAlert variant="warning" title="This order could not be refreshed">
+          Showing the last loaded details. Refresh the page or try again in a moment.
+        </FormAlert>
+      ) : null}
+
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <div className="grid gap-6">
+          <Card className="gap-4">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <ReceiptText className="size-4 text-primary" aria-hidden="true" />
+                Item details
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-4">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+                <ThumbnailImage
+                  src={itemImage}
+                  alt={itemTitle}
+                  className="size-24 rounded-2xl"
+                  sizes="96px"
+                />
+                <div className="grid min-w-0 flex-1 gap-2">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <h2 className="font-display text-xl leading-snug font-semibold tracking-[-0.015em]">
+                      {order.listing.id ? (
+                        <Link
+                          href={`/listings/${order.listing.id}`}
+                          className="underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        >
+                          {itemTitle}
+                        </Link>
+                      ) : (
+                        itemTitle
+                      )}
+                    </h2>
+                    <p className="font-display text-xl font-semibold whitespace-nowrap">
+                      {formatCurrency(itemPrice, order.currency)}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {snapshot ? (
+                      <>
+                        <Badge variant="accent">{formatListingCondition(snapshot.condition)}</Badge>
+                        {snapshot.categoryName ? (
+                          <Badge variant="outline">{snapshot.categoryName}</Badge>
+                        ) : null}
+                      </>
+                    ) : null}
+                  </div>
+                  <p className="break-all font-mono text-xs text-muted-foreground">
+                    Order ID: {order.id}
+                  </p>
+                  {snapshot ? (
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      Item details reflect the snapshot saved when the order was placed.
+                    </p>
+                  ) : (
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      A purchase snapshot was not saved for this order, so current listing details
+                      are shown where available.
+                    </p>
+                  )}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="gap-4">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <MapPin className="size-4 text-primary" aria-hidden="true" />
+                Shipping address
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <address className="grid gap-1 text-sm leading-relaxed text-foreground/90 not-italic">
+                <p className="font-semibold">{order.shippingAddress.fullName}</p>
+                <p>{order.shippingAddress.phone}</p>
+                <p>{order.shippingAddress.line1}</p>
+                <p>
+                  {[
+                    order.shippingAddress.area,
+                    order.shippingAddress.city,
+                    order.shippingAddress.postalCode,
+                  ]
+                    .filter((part) => typeof part === 'string' && part.trim().length > 0)
+                    .join(', ')}
+                </p>
+                {order.shippingAddress.notes ? (
+                  <p className="mt-2 rounded-xl border border-border/80 bg-secondary/40 px-3.5 py-2.5 text-xs text-muted-foreground">
+                    Delivery notes: {order.shippingAddress.notes}
+                  </p>
+                ) : null}
+              </address>
+            </CardContent>
+          </Card>
+
+          <Card className="gap-4">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <CalendarClock className="size-4 text-primary" aria-hidden="true" />
+                Order timeline
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ol className="grid gap-0">
+                {timelineEntries.map((entry, index) => {
+                  const isLast = index === timelineEntries.length - 1;
+                  return (
+                    <li key={entry.label} className="relative flex gap-3 pb-5 last:pb-0">
+                      {!isLast ? (
+                        <span
+                          className="absolute top-3 bottom-0 left-[0.3125rem] w-px bg-border"
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                      <span
+                        className="mt-1.5 size-2.5 shrink-0 rounded-full bg-primary"
+                        aria-hidden="true"
+                      />
+                      <div className="grid gap-0.5">
+                        <p className="text-sm font-semibold">{entry.label}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {formatDateTime(entry.timestamp)}
+                        </p>
+                        <p className="text-xs leading-relaxed text-muted-foreground">
+                          {entry.description}
+                        </p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+              {timelineEntries.length === 1 && order.status !== 'delivered' ? (
+                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                  Further updates will appear here as the order progresses.
+                </p>
+              ) : null}
+            </CardContent>
+          </Card>
+        </div>
+
+        <aside className="grid gap-6">
+          <Card className="gap-4">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <CreditCard className="size-4 text-primary" aria-hidden="true" />
+                Payment summary
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-3">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm text-muted-foreground">Order total</span>
+                <span className="font-display text-2xl font-semibold tracking-[-0.02em]">
+                  {formatCurrency(order.amount, order.currency)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-3 border-t border-border/70 pt-3 text-sm">
+                <span className="text-muted-foreground">Payment status</span>
+                <PaymentStatusBadge status={order.paymentStatus} />
+              </div>
+
+              {order.payment ? (
+                <dl className="grid gap-2 border-t border-border/70 pt-3 text-sm">
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-muted-foreground">Payment record</dt>
+                    <dd>
+                      <Badge variant={PAYMENT_RECORD_VARIANTS[order.payment.status]}>
+                        {PAYMENT_RECORD_LABELS[order.payment.status]}
+                      </Badge>
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-muted-foreground">Method</dt>
+                    <dd className="text-right font-medium">{order.payment.method}</dd>
+                  </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="text-muted-foreground">Transaction</dt>
+                    <dd className="max-w-44 truncate text-right font-mono text-xs">
+                      <span title={order.payment.transactionId}>{order.payment.transactionId}</span>
+                    </dd>
+                  </div>
+                  {order.payment.paidAt ? (
+                    <div className="flex items-center justify-between gap-3">
+                      <dt className="text-muted-foreground">Paid</dt>
+                      <dd className="text-right font-medium">{formatDate(order.payment.paidAt)}</dd>
+                    </div>
+                  ) : null}
+                  {order.payment.refundedAt ? (
+                    <div className="flex items-center justify-between gap-3">
+                      <dt className="text-muted-foreground">Refunded</dt>
+                      <dd className="text-right font-medium">
+                        {formatDate(order.payment.refundedAt)}
+                      </dd>
+                    </div>
+                  ) : null}
+                </dl>
+              ) : (
+                <p className="border-t border-border/70 pt-3 text-xs leading-relaxed text-muted-foreground">
+                  No payment record has been created for this order yet.
+                </p>
+              )}
+
+              {order.paymentStatus === 'paid' ? (
+                <div className="grid gap-2 border-t border-border/70 pt-3">
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    Download a printable copy of your payment receipt for your records.
+                  </p>
+                  <DownloadReceiptButton
+                    orderId={order.id}
+                    variant="outline"
+                    size="sm"
+                    className="w-full"
+                    label="Download receipt"
+                  />
+                </div>
+              ) : null}
+            </CardContent>
+          </Card>
+
+          <Card className="gap-4">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Store className="size-4 text-primary" aria-hidden="true" />
+                Seller
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="flex items-center gap-3">
+                <UserAvatar name={sellerName} image={order.seller.profileImage} size="lg" />
+                <div className="min-w-0">
+                  <p className="truncate font-semibold">{sellerName}</p>
+                  <p className="text-xs text-muted-foreground">Marketplace seller</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {order.review ? (
+            <Card className="gap-4">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <MessageSquareText className="size-4 text-primary" aria-hidden="true" />
+                  Your review
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="grid gap-2.5">
+                <StarRating rating={order.review.rating} showValue size="md" />
+                {order.review.comment ? (
+                  <p className="text-sm leading-relaxed whitespace-pre-line text-foreground/90">
+                    {order.review.comment}
+                  </p>
+                ) : (
+                  <p className="text-sm text-muted-foreground italic">
+                    Rated without a written comment.
+                  </p>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  Submitted {formatDate(order.review.createdAt)}
+                </p>
+              </CardContent>
+            </Card>
+          ) : null}
+
+          <Card className="gap-4">
+            <CardHeader>
+              <CardTitle>Order actions</CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-3">
+              {order.canDeliver ? (
+                <Button type="button" onClick={() => setDeliverOpen(true)} className="w-full">
+                  <PackageCheck aria-hidden="true" />
+                  Mark as delivered
+                </Button>
+              ) : null}
+
+              {order.canReview ? (
+                <Button
+                  type="button"
+                  variant={order.canDeliver ? 'outline' : 'default'}
+                  onClick={() => setReviewOpen(true)}
+                  className="w-full"
+                >
+                  <MessageSquareText aria-hidden="true" />
+                  Leave a review
+                </Button>
+              ) : null}
+
+              {order.canCancel ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setCancelOpen(true)}
+                  className="w-full text-destructive hover:border-destructive/30 hover:bg-destructive/5"
+                >
+                  <XCircle aria-hidden="true" />
+                  Cancel order
+                </Button>
+              ) : null}
+
+              {order.canPay ? (
+                <FormAlert variant="info" title="Online payment is not connected yet">
+                  This order is waiting for payment, but online payments are not available in this
+                  build. The order stays pending until payment is supported or you cancel it.
+                </FormAlert>
+              ) : null}
+
+              {!hasActions && order.review ? (
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  You have completed all available actions for this order.
+                </p>
+              ) : null}
+
+              {!hasActions && !order.review ? (
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  There are no actions available for this order right now. Updates will appear in
+                  the timeline as the order progresses.
+                </p>
+              ) : null}
+
+              {!order.canDeliver && order.status === 'shipped' ? (
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Marking this order as delivered is not available for your account right now.
+                </p>
+              ) : null}
+
+              {order.status === 'delivered' && !order.review && !order.canReview ? (
+                <EmptyState
+                  icon={MessageSquareText}
+                  title="No review available"
+                  description="Reviews aren't available for this order right now. If you just confirmed delivery, refresh the page in a moment."
+                  className="border-none bg-secondary/40 px-4 py-6 shadow-none"
+                />
+              ) : null}
+            </CardContent>
+          </Card>
+        </aside>
+      </div>
+
+      <DeliverOrderDialog
+        open={deliverOpen}
+        onOpenChange={setDeliverOpen}
+        orderId={order.id}
+        listingTitle={itemTitle}
+      />
+      <CancelOrderDialog
+        open={cancelOpen}
+        onOpenChange={setCancelOpen}
+        orderId={order.id}
+        listingTitle={itemTitle}
+      />
+      <ReviewOrderDialog
+        open={reviewOpen}
+        onOpenChange={setReviewOpen}
+        orderId={order.id}
+        listingTitle={itemTitle}
+        sellerName={sellerName}
+      />
+    </div>
+  );
+}

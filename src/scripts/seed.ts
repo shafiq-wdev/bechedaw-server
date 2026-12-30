@@ -627,9 +627,9 @@ async function main(): Promise<void> {
         $set: {
           orderId: order._id,
           amount: 8200,
-          method: 'sslcommerz',
+          method: 'stripe',
           status: 'paid',
-          provider: 'sslcommerz',
+          provider: 'stripe',
           providerRef: 'DEMO-PAY-REF-001',
           currency: 'BDT',
           idempotencyKey: `bechedaw__${order._id.toString()}__${transactionId}`,

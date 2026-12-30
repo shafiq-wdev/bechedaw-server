@@ -1,9 +1,9 @@
 /**
  * Normalized payment provider interface.
- * Implementations: SSLCommerz (primary), Stripe (alternate), Fake (testing).
+ * Implementations: Stripe (primary), Fake (testing).
  *
  * Verified events normalize to: { status: 'succeeded' | 'failed', transactionId, providerRef, amount, currency }
- * Raw-body handling: SSLCommerz exact form parsing, Stripe signature-verified webhook.
+ * Raw-body handling: Stripe signature-verified webhook.
  * Idempotency: provider-driven keys; service layer dedupes by transactionId + partial unique index.
  */
 
@@ -23,7 +23,6 @@ export interface PaymentProvider {
   /**
    * Verify a raw callback body from the gateway.
    * Returns normalized event or throws if invalid.
-   * SSLCommerz: expects form-encoded body fields.
    * Stripe: expects signed webhook payload (verification done upstream).
    */
   verifyCallback(
